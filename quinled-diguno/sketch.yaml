@@ -9,4 +9,3 @@ profiles:
 
 default_profile: quinled-dig-uno
 default_fqbn: esp32:esp32:esp32:UploadSpeed=115200
-default_port: /dev/cu.usbserial-1130

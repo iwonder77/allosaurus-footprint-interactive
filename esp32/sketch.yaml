@@ -7,4 +7,3 @@ profiles:
 
 default_profile: esp32-devkitc
 default_fqbn: esp32:esp32:esp32
-default_port: /dev/cu.usbserial-0001
