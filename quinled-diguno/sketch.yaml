@@ -1,2 +1,12 @@
+profiles:
+  quinled-dig-uno:
+    notes: QuinLED Dig Uno driving the WS2815 strip animation
+    fqbn: esp32:esp32:esp32:UploadSpeed=115200
+    platforms:
+      - platform: esp32:esp32 (3.3.11)
+    libraries:
+      - FastLED (3.10.9)
+
+default_profile: quinled-dig-uno
 default_fqbn: esp32:esp32:esp32:UploadSpeed=115200
 default_port: /dev/cu.usbserial-1130

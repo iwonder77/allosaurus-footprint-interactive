@@ -1,2 +1,10 @@
+profiles:
+  esp32-devkitc:
+    notes: ESP32-DevKitC show controller reading the mats and pulsing the media and light triggers
+    fqbn: esp32:esp32:esp32
+    platforms:
+      - platform: esp32:esp32 (3.3.11)
+
+default_profile: esp32-devkitc
 default_fqbn: esp32:esp32:esp32
 default_port: /dev/cu.usbserial-0001
