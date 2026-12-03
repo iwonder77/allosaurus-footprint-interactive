@@ -23,24 +23,24 @@
 #include "src/MatInput.h"
 
 // One detector per mat. Index i drives index i of every output bank below.
-static MatInput mats[MAT_COUNT];
+static MatInput mats[config::MAT_COUNT];
 
 // Output banks fired together on each stomp; index i in every bank is mat i.
 // (The audio bank was removed; docs/firmware.md explains how to restore it.)
 enum OutputBankId : uint8_t { BANK_MEDIA, BANK_LIGHT, BANK_COUNT };
 
 static const uint8_t *const OUTPUT_BANK_PINS[BANK_COUNT] = {
-    MEDIA_TRIGGER_PINS,
-    LIGHT_TRIGGER_PINS,
+    config::MEDIA_TRIGGER_PINS,
+    config::LIGHT_TRIGGER_PINS,
 };
 
 // Per (bank, mat) pulse state: a line stays active until OUTPUT_PULSE_MS has
 // passed since its pulseStart.
-static bool pulseActive[BANK_COUNT][MAT_COUNT] = {};
-static uint32_t pulseStart[BANK_COUNT][MAT_COUNT] = {};
+static bool pulseActive[BANK_COUNT][config::MAT_COUNT] = {};
+static uint32_t pulseStart[BANK_COUNT][config::MAT_COUNT] = {};
 
 // Last fault state seen per mat, so each fault/recovery is logged once.
-static bool matFaulted[MAT_COUNT] = {false};
+static bool matFaulted[config::MAT_COUNT] = {false};
 
 // Global retrigger lockout: all mats ignored until lockoutUntil. lockoutActive
 // gates the check so a millis() rollover can't look like an expired lockout.
@@ -49,10 +49,10 @@ static uint32_t lockoutUntil = 0;
 
 // Trigger line levels (every bank shares one polarity).
 static inline uint8_t triggerIdleLevel() {
-  return OUTPUT_TRIGGER_ACTIVE_LOW ? HIGH : LOW;
+  return config::OUTPUT_TRIGGER_ACTIVE_LOW ? HIGH : LOW;
 }
 static inline uint8_t triggerActiveLevel() {
-  return OUTPUT_TRIGGER_ACTIVE_LOW ? LOW : HIGH;
+  return config::OUTPUT_TRIGGER_ACTIVE_LOW ? LOW : HIGH;
 }
 
 // Start mat i's pulse on every bank (media + light); serviceOutputs() ends it.
@@ -68,8 +68,9 @@ static void triggerMat(uint8_t i, uint32_t now) {
 // scanning never stalls behind a pulse.
 static void serviceOutputs(uint32_t now) {
   for (uint8_t b = 0; b < BANK_COUNT; ++b) {
-    for (uint8_t i = 0; i < MAT_COUNT; ++i) {
-      if (pulseActive[b][i] && (now - pulseStart[b][i]) >= OUTPUT_PULSE_MS) {
+    for (uint8_t i = 0; i < config::MAT_COUNT; ++i) {
+      if (pulseActive[b][i] &&
+          (now - pulseStart[b][i]) >= config::OUTPUT_PULSE_MS) {
         digitalWrite(OUTPUT_BANK_PINS[b][i], triggerIdleLevel());
         pulseActive[b][i] = false;
       }
@@ -90,27 +91,27 @@ static void forceMatIdle(uint8_t i) {
 static void watchdogBegin() {
 #if ESP_ARDUINO_VERSION_MAJOR >= 3
   const esp_task_wdt_config_t wdtConfig = {
-      .timeout_ms = WDT_TIMEOUT_MS,
+      .timeout_ms = config::WDT_TIMEOUT_MS,
       .idle_core_mask = 0,   // don't watch the idle tasks, only ours
       .trigger_panic = true, // panic + reset on timeout
   };
   esp_task_wdt_deinit(); // the core may have already initialised the TWDT
   esp_task_wdt_init(&wdtConfig);
 #else
-  esp_task_wdt_init(WDT_TIMEOUT_MS / 1000, true);
+  esp_task_wdt_init(config::WDT_TIMEOUT_MS / 1000, true);
 #endif
   esp_task_wdt_add(NULL); // NULL = the currently running (loop) task
 }
 
 void setup() {
-  Serial.begin(SERIAL_BAUD);
+  Serial.begin(config::SERIAL_BAUD);
 
-  for (uint8_t i = 0; i < MAT_COUNT; ++i) {
-    mats[i].begin(MAT_INPUT_PINS[i]);
+  for (uint8_t i = 0; i < config::MAT_COUNT; ++i) {
+    mats[i].begin(config::MAT_INPUT_PINS[i]);
   }
 
   for (uint8_t b = 0; b < BANK_COUNT; ++b) {
-    for (uint8_t i = 0; i < MAT_COUNT; ++i) {
+    for (uint8_t i = 0; i < config::MAT_COUNT; ++i) {
       pinMode(OUTPUT_BANK_PINS[b][i], OUTPUT);
       digitalWrite(OUTPUT_BANK_PINS[b][i], triggerIdleLevel());
     }
@@ -132,7 +133,7 @@ void loop() {
     lockoutActive = false;
   }
 
-  for (uint8_t i = 0; i < MAT_COUNT; ++i) {
+  for (uint8_t i = 0; i < config::MAT_COUNT; ++i) {
     mats[i].update();
 
     // Faults are handled even during a lockout: log the edge and force the
@@ -144,10 +145,10 @@ void loop() {
         forceMatIdle(i);
         Serial.printf("FAULT: Mat %u stuck active (input GPIO %u) - "
                       "check for a failed-closed mat/short\n",
-                      i + 1, MAT_INPUT_PINS[i]);
+                      i + 1, config::MAT_INPUT_PINS[i]);
       } else {
         Serial.printf("RECOVERED: Mat %u back to normal (input GPIO %u)\n",
-                      i + 1, MAT_INPUT_PINS[i]);
+                      i + 1, config::MAT_INPUT_PINS[i]);
       }
     }
 
@@ -155,13 +156,13 @@ void loop() {
     // instead of firing the instant the lockout ends.
     const bool fired = mats[i].eventFired();
     if (fired && !lockoutActive) {
-      const uint32_t lockoutMs = VIDEO_LENGTH_MS[i] + RETRIGGER_HEADROOM_MS;
-      if (SERIAL_LOG_EVENTS) {
+      const uint32_t lockoutMs = config::lockoutMs(i);
+      if (config::SERIAL_LOG_EVENTS) {
         Serial.printf(
             "Mat %u triggered (input GPIO %u -> media %u / light %u); "
             "ignoring all mats for %lu ms\n",
-            i + 1, MAT_INPUT_PINS[i], MEDIA_TRIGGER_PINS[i],
-            LIGHT_TRIGGER_PINS[i], (unsigned long)lockoutMs);
+            i + 1, config::MAT_INPUT_PINS[i], config::MEDIA_TRIGGER_PINS[i],
+            config::LIGHT_TRIGGER_PINS[i], (unsigned long)lockoutMs);
       }
       triggerMat(i, now);
       lockoutActive = true;

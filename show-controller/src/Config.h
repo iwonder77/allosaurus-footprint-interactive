@@ -9,7 +9,9 @@
 
 #include <Arduino.h>
 
-// ===================== Mat triggers (optocoupler inputs) ==================
+namespace config {
+
+// ----- MAT TRIGGERS (OPTOCOUPLER INPUTS) -----
 // Index i is mat i everywhere: input, media/light outputs, and video length.
 constexpr uint8_t MAT_INPUT_PINS[] = {
     13, // hatchling
@@ -31,13 +33,13 @@ constexpr uint16_t MAT_DEBOUNCE_MS = 10; // edge stability window
 constexpr uint16_t MAT_MIN_ON_MS = 30;   // min dwell to count (>= debounce)
 constexpr uint16_t MAT_REARM_MS = 80;    // min off-time before re-arming
 
-// ===================== Fault detection (fail-closed) ======================
+// ----- FAULT DETECTION (FAIL-CLOSED) -----
 // No real stomp lasts MAT_STUCK_MS: a line held active that long is a welded
 // contact, a stuck mat, or a shorted run. Keep it well above any real stomp.
 constexpr uint32_t MAT_STUCK_MS = 10000;       // continuous-active -> fault
 constexpr uint32_t MAT_FAULT_RECOVER_MS = 500; // continuous-clear -> recovered
 
-// ===================== Downstream trigger outputs =========================
+// ----- DOWNSTREAM TRIGGER OUTPUTS -----
 // Each stomp pulses that mat's media and light lines LOW together. Devices must
 // take 3.3 V logic and share ground with the ESP32.
 // NOTE: GPIO25/26/27 are reserved for the removed audio bank; do not reuse.
@@ -62,10 +64,10 @@ static_assert(sizeof(LIGHT_TRIGGER_PINS) / sizeof(LIGHT_TRIGGER_PINS[0]) ==
 constexpr bool OUTPUT_TRIGGER_ACTIVE_LOW = true; // all banks fire on LOW
 constexpr uint16_t OUTPUT_PULSE_MS = 200;        // LOW pulse width per trigger
 
-// ===================== Retrigger lockout (per-mat video lengths) ==========
-// After a stomp, ALL mats are ignored for VIDEO_LENGTH_MS[i] +
-// RETRIGGER_HEADROOM_MS so the clip always plays to the end. Set these to the
-// real clip durations. (Not the same as MAT_REARM_MS, a per-mat debounce.)
+// ----- RETRIGGER LOCKOUT (PER-MAT VIDEO LENGTHS) -----
+// After a stomp, ALL mats are ignored for lockoutMs(i) so the clip always plays
+// to the end. Set these to the real clip durations. (Not the same as
+// MAT_REARM_MS, a per-mat debounce.)
 constexpr uint32_t VIDEO_LENGTH_MS[] = {
     13000, // hatchling footprint mat clip length
     17000, // juvenile footprint mat clip length
@@ -77,10 +79,17 @@ static_assert(sizeof(VIDEO_LENGTH_MS) / sizeof(VIDEO_LENGTH_MS[0]) == MAT_COUNT,
 // Absorbs player start-up latency and adds a beat before the exhibit re-arms.
 constexpr uint32_t RETRIGGER_HEADROOM_MS = 1000;
 
-// ===================== Watchdog ===========================================
+// Global lockout after mat i fires: its video plus the headroom.
+static inline uint32_t lockoutMs(uint8_t i) {
+  return VIDEO_LENGTH_MS[i] + RETRIGGER_HEADROOM_MS;
+}
+
+// ----- WATCHDOG -----
 // Resets the board if loop() (normally well under 1 ms) stalls this long.
 constexpr uint32_t WDT_TIMEOUT_MS = 5000;
 
-// ===================== Serial =============================================
+// ----- SERIAL -----
 constexpr uint32_t SERIAL_BAUD = 115200;
 constexpr bool SERIAL_LOG_EVENTS = true; // concise per-stomp log line
+
+} // namespace config

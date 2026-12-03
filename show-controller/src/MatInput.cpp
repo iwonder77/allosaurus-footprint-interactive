@@ -3,7 +3,7 @@
 
 void MatInput::begin(uint8_t pin) {
   pin_ = pin;
-  pinMode(pin_, MAT_ENABLE_INTERNAL_PULLUP ? INPUT_PULLUP : INPUT);
+  pinMode(pin_, config::MAT_ENABLE_INTERNAL_PULLUP ? INPUT_PULLUP : INPUT);
   // Always start needing a clean release: this covers both the cooldown
   // contract and the "powered on while someone is standing on the mat" case.
   state_ = State::WaitForRelease;
@@ -15,7 +15,7 @@ void MatInput::begin(uint8_t pin) {
 
 bool MatInput::rawActive() const {
   const int level = digitalRead(pin_);
-  return MAT_ACTIVE_LOW ? (level == LOW) : (level == HIGH);
+  return config::MAT_ACTIVE_LOW ? (level == LOW) : (level == HIGH);
 }
 
 void MatInput::update() {
@@ -36,7 +36,7 @@ void MatInput::update() {
     // the boot-safe path so a lingering press still can't count.
     if (active) {
       t_mark_ = now;
-    } else if (now - t_mark_ >= MAT_FAULT_RECOVER_MS) {
+    } else if (now - t_mark_ >= config::MAT_FAULT_RECOVER_MS) {
       state_ = State::WaitForRelease;
       t_mark_ = now;
     }
@@ -45,7 +45,7 @@ void MatInput::update() {
 
   // Enter the fault state if the line has been active far longer than any real
   // stomp. Drop any in-flight press/event so a stuck mat goes fully quiet.
-  if (active && (now - active_since_ >= MAT_STUCK_MS)) {
+  if (active && (now - active_since_ >= config::MAT_STUCK_MS)) {
     pressed_ = false;
     event_ = false;
     t_mark_ = now;
@@ -59,7 +59,7 @@ void MatInput::update() {
     // activity restarts the timer, so a chattery release can't sneak through.
     if (active) {
       t_mark_ = now; // still/again active -> restart
-    } else if (now - t_mark_ >= MAT_REARM_MS) {
+    } else if (now - t_mark_ >= config::MAT_REARM_MS) {
       state_ = State::Armed;
     }
     break;
@@ -74,7 +74,7 @@ void MatInput::update() {
   case State::PressDebounce:
     if (!active) {
       state_ = State::Armed; // dropped during debounce -> chatter
-    } else if (now - t_mark_ >= MAT_DEBOUNCE_MS) {
+    } else if (now - t_mark_ >= config::MAT_DEBOUNCE_MS) {
       pressed_ = true; // believed pressed (debounced level)
       state_ = State::PressConfirm;
     }
@@ -87,7 +87,7 @@ void MatInput::update() {
       pressed_ = false; // released before min-on -> too short
       t_mark_ = now;
       state_ = State::WaitForRelease;
-    } else if (now - t_mark_ >= MAT_MIN_ON_MS) {
+    } else if (now - t_mark_ >= config::MAT_MIN_ON_MS) {
       event_ = true; // VALIDATED PRESS — latch the event
       state_ = State::Held;
     }
