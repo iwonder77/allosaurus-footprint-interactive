@@ -1,35 +1,14 @@
 #pragma once
 
 /*
- * MatInput,h — non-blocking, debounced press detector for a single active-low
- * optocoupler input (H11L1M open-collector output with an external pull-up:
- * idle = HIGH, mat stomped = LOW).
+ * MatInput.h — non-blocking, debounced press detector for one active-low opto
+ * input (idle HIGH, stomped LOW). One instance per mat.
  *
- * The class owns nothing but its debounce state machine. It answers one
- * question — "did a clean, validated stomp just happen?" — with no dependency
- * on Serial, the media outputs, or any other module. Instantiate one per mat
- * and give each its own GPIO via begin().
+ * - Boot-safe: a mat already held down at power-on never fires.
+ * - Fail-closed: a line stuck active for MAT_STUCK_MS is flagged faulted and
+ *   goes quiet until it clears.
  *
- * USAGE:
- *   MatInput mat;
- *   void setup() { mat.begin(MAT_INPUT_PINS[0]); }
- *   void loop()  {
- *     mat.update();                 // call as often as possible; never blocks
- *     if (mat.eventFired()) { ... } // fires exactly once per validated stomp
- *   }
- *
- * Timing is tuned via the three knobs in Config.h (debounce window, minimum
- * on-time, re-arm/cooldown) — each rejects a different failure mode.
- *
- * BOOT SAFETY: begin() starts in WaitForRelease, so a mat already held down at
- * power-on never produces a spurious event; the detector arms only after a
- * confirmed clean release.
- *
- * FAIL-CLOSED DETECTION: if the input stays continuously active for
- * MAT_STUCK_MS (a welded contact, stuck mat, or shorted line), the detector
- * enters a Faulted state — pressed() and eventFired() go quiet and faulted()
- * reads true. It auto-recovers once the line reads inactive for
- * MAT_FAULT_RECOVER_MS.
+ * Timing knobs live in Config.h; the reasoning is in docs/firmware.md.
  */
 
 #include <Arduino.h>
@@ -60,8 +39,7 @@ public:
 
 private:
   enum class State : uint8_t {
-    WaitForRelease, // boot-safe entry + post-press cooldown; needs clean
-                    // release
+    WaitForRelease, // boot-safe entry + cooldown; needs a clean release
     Armed,          // idle, ready to detect a press
     PressDebounce,  // active edge seen; validating it is stable
     PressConfirm,   // debounced-pressed; waiting to reach minimum on-time

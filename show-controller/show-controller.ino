@@ -3,27 +3,16 @@
  * File: esp32.ino
  *
  * Description:
- * Main ESP32 firmware that reads three stomp-pad mats (industrial
- * pressure safety mats) through H11L1M optoisolators and, on a validated stomp,
- * pulses two GPIOs LOW at once to trigger the matching mat's media (BrightSign)
- * and QuinLED light strip driver
- *
+ * Show controller. Reads three stomp mats (industrial safety mats) through
+ * H11L1M optoisolators and, on a validated stomp, pulses that mat's media
+ * (BrightSign) and light (QuinLED) trigger lines LOW together.
  *
  * Author: Isai Sanchez
  * Date: 7-31-2026
  * Board: ESP32-DevKitC
  * Notes:
- *   - One video plays at a time: the FIRST stomp wins, and every mat input is
- *   then ignored until that mat's video finishes (see Config.h), so a clip is
- *   never in danger of being cut off or re-triggered mid-play.
- *
- *   - Signal chain per mat:
- *     dry N.O. contact --> long wire run --> H11L1M optoisolator -->
- *     ESP32 input
- *     The optocoupler output is open-collector with an external pull-up:
- *       idle (unpressed) = HIGH
- *       stomped = LOW  (active-low).
- *     (see optocoupler schematic for reasoning behind its implementation)
+ *   - First stomp wins: every mat is ignored until that mat's video ends.
+ *   - Signal chain, timing and fault handling: docs/firmware.md
  *
  * (c) Thanksgiving Point Exhibits Electronics Team — 2025
  */
@@ -36,9 +25,8 @@
 // One detector per mat. Index i drives index i of every output bank below.
 static MatInput mats[MAT_COUNT];
 
-// The output banks that fire together on each validated stomp. Within every
-// bank, index i corresponds to MAT_INPUT_PINS[i]. (A BANK_AUDIO entry was
-// removed at the design team's request; see Config.h for how to restore it.)
+// Output banks fired together on each stomp; index i in every bank is mat i.
+// (The audio bank was removed; docs/firmware.md explains how to restore it.)
 enum OutputBankId : uint8_t { BANK_MEDIA, BANK_LIGHT, BANK_COUNT };
 
 static const uint8_t *const OUTPUT_BANK_PINS[BANK_COUNT] = {
@@ -46,24 +34,20 @@ static const uint8_t *const OUTPUT_BANK_PINS[BANK_COUNT] = {
     LIGHT_TRIGGER_PINS,
 };
 
-// Non-blocking pulse bookkeeping per (bank, mat): while active, the line is
-// held at its trigger level until OUTPUT_PULSE_MS has elapsed since pulseStart.
+// Per (bank, mat) pulse state: a line stays active until OUTPUT_PULSE_MS has
+// passed since its pulseStart.
 static bool pulseActive[BANK_COUNT][MAT_COUNT] = {};
 static uint32_t pulseStart[BANK_COUNT][MAT_COUNT] = {};
 
-// Latched fault state per mat, so we log each fail-closed / recovery once (on
-// the edge) rather than every loop.
+// Last fault state seen per mat, so each fault/recovery is logged once.
 static bool matFaulted[MAT_COUNT] = {false};
 
-// Global retrigger lockout. After a mat fires, EVERY mat input is ignored until
-// this deadline (that mat's video length + RETRIGGER_HEADROOM_MS), so a video
-// always plays start-to-finish. lockoutActive gates the comparison so a plain
-// millis() rollover can't look like an expired lockout.
+// Global retrigger lockout: all mats ignored until lockoutUntil. lockoutActive
+// gates the check so a millis() rollover can't look like an expired lockout.
 static bool lockoutActive = false;
 static uint32_t lockoutUntil = 0;
 
-// Logic levels for any trigger line, derived from its active polarity (shared
-// by all banks).
+// Trigger line levels (every bank shares one polarity).
 static inline uint8_t triggerIdleLevel() {
   return OUTPUT_TRIGGER_ACTIVE_LOW ? HIGH : LOW;
 }
@@ -71,8 +55,7 @@ static inline uint8_t triggerActiveLevel() {
   return OUTPUT_TRIGGER_ACTIVE_LOW ? LOW : HIGH;
 }
 
-// Fire every bank's output for mat i at once (media + light). Each line is
-// driven active; serviceOutputs() returns them to idle after OUTPUT_PULSE_MS.
+// Start mat i's pulse on every bank (media + light); serviceOutputs() ends it.
 static void triggerMat(uint8_t i, uint32_t now) {
   for (uint8_t b = 0; b < BANK_COUNT; ++b) {
     digitalWrite(OUTPUT_BANK_PINS[b][i], triggerActiveLevel());
@@ -81,8 +64,8 @@ static void triggerMat(uint8_t i, uint32_t now) {
   }
 }
 
-// Return any output line to idle once its pulse width has elapsed. Non-blocking
-// so mat scanning is never stalled by an in-flight pulse.
+// End each pulse once OUTPUT_PULSE_MS has passed. Polled, not delayed, so mat
+// scanning never stalls behind a pulse.
 static void serviceOutputs(uint32_t now) {
   for (uint8_t b = 0; b < BANK_COUNT; ++b) {
     for (uint8_t i = 0; i < MAT_COUNT; ++i) {
@@ -94,8 +77,8 @@ static void serviceOutputs(uint32_t now) {
   }
 }
 
-// Immediately force all of mat i's output lines idle and cancel any in-flight
-// pulses. Used when a mat faults so a stuck input can't leave outputs asserted.
+// Drop all of mat i's lines to idle and cancel its pulses, so a faulted mat
+// can't leave a device triggered.
 static void forceMatIdle(uint8_t i) {
   for (uint8_t b = 0; b < BANK_COUNT; ++b) {
     digitalWrite(OUTPUT_BANK_PINS[b][i], triggerIdleLevel());
@@ -103,8 +86,7 @@ static void forceMatIdle(uint8_t i) {
   }
 }
 
-// Subscribe the main (loop) task to the hardware task watchdog. Handles both
-// the ESP32 Arduino core 3.x config-struct API and the 2.x timeout/panic API.
+// Subscribe the loop task to the task watchdog (core 3.x and 2.x APIs).
 static void watchdogBegin() {
 #if ESP_ARDUINO_VERSION_MAJOR >= 3
   const esp_task_wdt_config_t wdtConfig = {
@@ -142,12 +124,10 @@ void setup() {
 void loop() {
   const uint32_t now = millis();
 
-  // Feed the watchdog. loop() is non-blocking, so reaching here every pass is
-  // proof the firmware is still alive; a hang would starve this and reset us.
+  // Reaching here every pass proves loop() is still turning; a hang resets us.
   esp_task_wdt_reset();
 
-  // Clear the global lockout once the playing video (plus headroom) has
-  // elapsed.
+  // The video (plus headroom) has finished: listen to the mats again.
   if (lockoutActive && (int32_t)(now - lockoutUntil) >= 0) {
     lockoutActive = false;
   }
@@ -155,10 +135,8 @@ void loop() {
   for (uint8_t i = 0; i < MAT_COUNT; ++i) {
     mats[i].update();
 
-    // Fail-closed handling: log each fault/recovery on its edge and, on fault,
-    // force all of the mat's outputs idle so a stuck mat can't leave a device
-    // asserted. Faults are safety-critical, so they are handled regardless of
-    // the retrigger lockout.
+    // Faults are handled even during a lockout: log the edge and force the
+    // mat's outputs idle.
     const bool faulted = mats[i].faulted();
     if (faulted != matFaulted[i]) {
       matFaulted[i] = faulted;
@@ -173,8 +151,8 @@ void loop() {
       }
     }
 
-    // Always consume the event latch so a stomp during a lockout is discarded
-    // rather than queued to fire the instant the lockout ends.
+    // Always consume the event, so a stomp during a lockout is discarded
+    // instead of firing the instant the lockout ends.
     const bool fired = mats[i].eventFired();
     if (fired && !lockoutActive) {
       const uint32_t lockoutMs = VIDEO_LENGTH_MS[i] + RETRIGGER_HEADROOM_MS;
