@@ -15,6 +15,11 @@
 
 class MatInput {
 public:
+  MatInput() = default;
+  // Owns a GPIO: a copy would be a second object driving the same pin's state
+  MatInput(const MatInput &) = delete;
+  MatInput &operator=(const MatInput &) = delete;
+
   /**
    * @brief Bind this detector to a GPIO and reset its state machine.
    * Call once in setup(). Polarity and pull-up come from Config.h, shared by
