@@ -1,6 +1,6 @@
 /**
  * Interactive: Allosaurus Footprint Interactive
- * File: esp32.ino
+ * File: show-controller.ino
  *
  * Description:
  * Show controller. Reads three stomp mats (industrial safety mats) through
@@ -14,7 +14,7 @@
  *   - First stomp wins: every mat is ignored until that mat's video ends.
  *   - Signal chain, timing and fault handling: docs/firmware.md
  *
- * (c) Thanksgiving Point Exhibits Electronics Team — 2025
+ * (c) Thanksgiving Point Exhibits Electronics Team — 2026
  */
 
 #include "esp_task_wdt.h"

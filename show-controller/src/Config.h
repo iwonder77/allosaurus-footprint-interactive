@@ -1,12 +1,13 @@
 #pragma once
-#include <Arduino.h>
-
-/*
- * Config.h — single source of truth for pins, polarity, and timing.
+/**
+ * Config.h
  *
- * Everything you might tune on the bench lives here. The reasoning behind each
- * value is in docs/firmware.md.
+ * Single source of truth for pins, polarity, and timing. Everything you might
+ * tune on the bench lives here; the reasoning behind each value is in
+ * docs/firmware.md.
  */
+
+#include <Arduino.h>
 
 // ===================== Mat triggers (optocoupler inputs) ==================
 // Index i is mat i everywhere: input, media/light outputs, and video length.
