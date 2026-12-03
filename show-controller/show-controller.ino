@@ -1,31 +1,32 @@
 /**
-* Interactive: Allosaurus Footprint Interactive
-* File: esp32.ino
-*
-* Description: 
-* Main ESP32 firmware that reads three stomp-pad mats (industrial 
-* pressure safety mats) through H11L1M optoisolators and, on a validated stomp,
-* pulses two GPIOs LOW at once to trigger the matching mat's media (BrightSign)
-* and QuinLED light strip driver
-*
-*
-* Author: Isai Sanchez  
-* Date: 7-31-2026
-* Board: ESP32-DevKitC
-* Notes:
-*   - One video plays at a time: the FIRST stomp wins, and every mat input is then
-*   ignored until that mat's video finishes (see Config.h), so a clip is never in
-*   danger of being cut off or re-triggered mid-play.
-*
-*   - Signal chain per mat:
-*     dry N.O. contact --> long wire run --> H11L1M optoisolator --> ESP32 input
-*     The optocoupler output is open-collector with an external pull-up:
-*       idle (unpressed) = HIGH
-*       stomped = LOW  (active-low).
-*     (see optocoupler schematic for reasoning behind its implementation)
-*
-* (c) Thanksgiving Point Exhibits Electronics Team — 2025
-*/
+ * Interactive: Allosaurus Footprint Interactive
+ * File: esp32.ino
+ *
+ * Description:
+ * Main ESP32 firmware that reads three stomp-pad mats (industrial
+ * pressure safety mats) through H11L1M optoisolators and, on a validated stomp,
+ * pulses two GPIOs LOW at once to trigger the matching mat's media (BrightSign)
+ * and QuinLED light strip driver
+ *
+ *
+ * Author: Isai Sanchez
+ * Date: 7-31-2026
+ * Board: ESP32-DevKitC
+ * Notes:
+ *   - One video plays at a time: the FIRST stomp wins, and every mat input is
+ *   then ignored until that mat's video finishes (see Config.h), so a clip is
+ *   never in danger of being cut off or re-triggered mid-play.
+ *
+ *   - Signal chain per mat:
+ *     dry N.O. contact --> long wire run --> H11L1M optoisolator -->
+ *     ESP32 input
+ *     The optocoupler output is open-collector with an external pull-up:
+ *       idle (unpressed) = HIGH
+ *       stomped = LOW  (active-low).
+ *     (see optocoupler schematic for reasoning behind its implementation)
+ *
+ * (c) Thanksgiving Point Exhibits Electronics Team — 2025
+ */
 
 #include "esp_task_wdt.h"
 
@@ -38,23 +39,21 @@ static MatInput mats[MAT_COUNT];
 // The output banks that fire together on each validated stomp. Within every
 // bank, index i corresponds to MAT_INPUT_PINS[i]. (A BANK_AUDIO entry was
 // removed at the design team's request; see Config.h for how to restore it.)
-enum OutputBankId : uint8_t { BANK_MEDIA,
-                              BANK_LIGHT,
-                              BANK_COUNT };
+enum OutputBankId : uint8_t { BANK_MEDIA, BANK_LIGHT, BANK_COUNT };
 
 static const uint8_t *const OUTPUT_BANK_PINS[BANK_COUNT] = {
-  MEDIA_TRIGGER_PINS,
-  LIGHT_TRIGGER_PINS,
+    MEDIA_TRIGGER_PINS,
+    LIGHT_TRIGGER_PINS,
 };
 
-// Non-blocking pulse bookkeeping per (bank, mat): while active, the line is held
-// at its trigger level until OUTPUT_PULSE_MS has elapsed since pulseStart.
+// Non-blocking pulse bookkeeping per (bank, mat): while active, the line is
+// held at its trigger level until OUTPUT_PULSE_MS has elapsed since pulseStart.
 static bool pulseActive[BANK_COUNT][MAT_COUNT] = {};
 static uint32_t pulseStart[BANK_COUNT][MAT_COUNT] = {};
 
 // Latched fault state per mat, so we log each fail-closed / recovery once (on
 // the edge) rather than every loop.
-static bool matFaulted[MAT_COUNT] = { false };
+static bool matFaulted[MAT_COUNT] = {false};
 
 // Global retrigger lockout. After a mat fires, EVERY mat input is ignored until
 // this deadline (that mat's video length + RETRIGGER_HEADROOM_MS), so a video
@@ -109,16 +108,16 @@ static void forceMatIdle(uint8_t i) {
 static void watchdogBegin() {
 #if ESP_ARDUINO_VERSION_MAJOR >= 3
   const esp_task_wdt_config_t wdtConfig = {
-    .timeout_ms = WDT_TIMEOUT_MS,
-    .idle_core_mask = 0,    // don't watch the idle tasks, only ours
-    .trigger_panic = true,  // panic + reset on timeout
+      .timeout_ms = WDT_TIMEOUT_MS,
+      .idle_core_mask = 0,   // don't watch the idle tasks, only ours
+      .trigger_panic = true, // panic + reset on timeout
   };
-  esp_task_wdt_deinit();  // the core may have already initialised the TWDT
+  esp_task_wdt_deinit(); // the core may have already initialised the TWDT
   esp_task_wdt_init(&wdtConfig);
 #else
   esp_task_wdt_init(WDT_TIMEOUT_MS / 1000, true);
 #endif
-  esp_task_wdt_add(NULL);  // NULL = the currently running (loop) task
+  esp_task_wdt_add(NULL); // NULL = the currently running (loop) task
 }
 
 void setup() {
@@ -147,7 +146,8 @@ void loop() {
   // proof the firmware is still alive; a hang would starve this and reset us.
   esp_task_wdt_reset();
 
-  // Clear the global lockout once the playing video (plus headroom) has elapsed.
+  // Clear the global lockout once the playing video (plus headroom) has
+  // elapsed.
   if (lockoutActive && (int32_t)(now - lockoutUntil) >= 0) {
     lockoutActive = false;
   }
@@ -179,10 +179,11 @@ void loop() {
     if (fired && !lockoutActive) {
       const uint32_t lockoutMs = VIDEO_LENGTH_MS[i] + RETRIGGER_HEADROOM_MS;
       if (SERIAL_LOG_EVENTS) {
-        Serial.printf("Mat %u triggered (input GPIO %u -> media %u / light %u); "
-                      "ignoring all mats for %lu ms\n",
-                      i + 1, MAT_INPUT_PINS[i], MEDIA_TRIGGER_PINS[i],
-                      LIGHT_TRIGGER_PINS[i], (unsigned long)lockoutMs);
+        Serial.printf(
+            "Mat %u triggered (input GPIO %u -> media %u / light %u); "
+            "ignoring all mats for %lu ms\n",
+            i + 1, MAT_INPUT_PINS[i], MEDIA_TRIGGER_PINS[i],
+            LIGHT_TRIGGER_PINS[i], (unsigned long)lockoutMs);
       }
       triggerMat(i, now);
       lockoutActive = true;
