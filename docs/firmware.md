@@ -50,7 +50,7 @@ double triggers, decrease them if stomps are missed.
 
 ### Boot safety
 
-`MatInput` starts in `WaitForRelease`, so a mat already held down at power-on
+`MatInput` starts in `WAIT_FOR_RELEASE`, so a mat already held down at power-on
 never produces a spurious event. The detector arms only after a confirmed clean
 release.
 
@@ -69,7 +69,7 @@ input stays **continuously** active for `MAT_STUCK_MS`, the mat is flagged
 
 The mat recovers on its own once its line reads inactive (HIGH) continuously for
 `MAT_FAULT_RECOVER_MS`. It then re-arms through the normal boot-safe
-`WaitForRelease` path.
+`WAIT_FOR_RELEASE` path.
 
 `MAT_STUCK_MS` must be comfortably longer than the longest legitimate stomp.
 

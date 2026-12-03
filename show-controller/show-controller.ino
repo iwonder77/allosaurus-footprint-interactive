@@ -35,17 +35,18 @@ static const uint8_t *const OUTPUT_BANK_PINS[BANK_COUNT] = {
 };
 
 // Per (bank, mat) pulse state: a line stays active until OUTPUT_PULSE_MS has
-// passed since its pulseStart.
-static bool pulseActive[BANK_COUNT][config::MAT_COUNT] = {};
-static uint32_t pulseStart[BANK_COUNT][config::MAT_COUNT] = {};
+// passed since its pulse_start_ms.
+static bool pulse_active[BANK_COUNT][config::MAT_COUNT] = {};
+static uint32_t pulse_start_ms[BANK_COUNT][config::MAT_COUNT] = {};
 
 // Last fault state seen per mat, so each fault/recovery is logged once.
-static bool matFaulted[config::MAT_COUNT] = {false};
+static bool mat_faulted[config::MAT_COUNT] = {false};
 
-// Global retrigger lockout: all mats ignored until lockoutUntil. lockoutActive
-// gates the check so a millis() rollover can't look like an expired lockout.
-static bool lockoutActive = false;
-static uint32_t lockoutUntil = 0;
+// Global retrigger lockout: all mats ignored until lockout_until_ms.
+// lockout_active gates the check so a millis() rollover can't look like an
+// expired lockout.
+static bool lockout_active = false;
+static uint32_t lockout_until_ms = 0;
 
 // Trigger line levels (every bank shares one polarity).
 static inline uint8_t triggerIdleLevel() {
@@ -56,23 +57,23 @@ static inline uint8_t triggerActiveLevel() {
 }
 
 // Start mat i's pulse on every bank (media + light); serviceOutputs() ends it.
-static void triggerMat(uint8_t i, uint32_t now) {
+static void triggerMat(uint8_t i, uint32_t now_ms) {
   for (uint8_t b = 0; b < BANK_COUNT; ++b) {
     digitalWrite(OUTPUT_BANK_PINS[b][i], triggerActiveLevel());
-    pulseActive[b][i] = true;
-    pulseStart[b][i] = now;
+    pulse_active[b][i] = true;
+    pulse_start_ms[b][i] = now_ms;
   }
 }
 
 // End each pulse once OUTPUT_PULSE_MS has passed. Polled, not delayed, so mat
 // scanning never stalls behind a pulse.
-static void serviceOutputs(uint32_t now) {
+static void serviceOutputs(uint32_t now_ms) {
   for (uint8_t b = 0; b < BANK_COUNT; ++b) {
     for (uint8_t i = 0; i < config::MAT_COUNT; ++i) {
-      if (pulseActive[b][i] &&
-          (now - pulseStart[b][i]) >= config::OUTPUT_PULSE_MS) {
+      if (pulse_active[b][i] &&
+          (now_ms - pulse_start_ms[b][i]) >= config::OUTPUT_PULSE_MS) {
         digitalWrite(OUTPUT_BANK_PINS[b][i], triggerIdleLevel());
-        pulseActive[b][i] = false;
+        pulse_active[b][i] = false;
       }
     }
   }
@@ -83,20 +84,20 @@ static void serviceOutputs(uint32_t now) {
 static void forceMatIdle(uint8_t i) {
   for (uint8_t b = 0; b < BANK_COUNT; ++b) {
     digitalWrite(OUTPUT_BANK_PINS[b][i], triggerIdleLevel());
-    pulseActive[b][i] = false;
+    pulse_active[b][i] = false;
   }
 }
 
 // Subscribe the loop task to the task watchdog (core 3.x and 2.x APIs).
 static void watchdogBegin() {
 #if ESP_ARDUINO_VERSION_MAJOR >= 3
-  const esp_task_wdt_config_t wdtConfig = {
+  const esp_task_wdt_config_t wdt_config = {
       .timeout_ms = config::WDT_TIMEOUT_MS,
       .idle_core_mask = 0,   // don't watch the idle tasks, only ours
       .trigger_panic = true, // panic + reset on timeout
   };
   esp_task_wdt_deinit(); // the core may have already initialised the TWDT
-  esp_task_wdt_init(&wdtConfig);
+  esp_task_wdt_init(&wdt_config);
 #else
   esp_task_wdt_init(config::WDT_TIMEOUT_MS / 1000, true);
 #endif
@@ -123,14 +124,14 @@ void setup() {
 }
 
 void loop() {
-  const uint32_t now = millis();
+  const uint32_t now_ms = millis();
 
   // Reaching here every pass proves loop() is still turning; a hang resets us.
   esp_task_wdt_reset();
 
   // The video (plus headroom) has finished: listen to the mats again.
-  if (lockoutActive && (int32_t)(now - lockoutUntil) >= 0) {
-    lockoutActive = false;
+  if (lockout_active && (int32_t)(now_ms - lockout_until_ms) >= 0) {
+    lockout_active = false;
   }
 
   for (uint8_t i = 0; i < config::MAT_COUNT; ++i) {
@@ -139,8 +140,8 @@ void loop() {
     // Faults are handled even during a lockout: log the edge and force the
     // mat's outputs idle.
     const bool faulted = mats[i].faulted();
-    if (faulted != matFaulted[i]) {
-      matFaulted[i] = faulted;
+    if (faulted != mat_faulted[i]) {
+      mat_faulted[i] = faulted;
       if (faulted) {
         forceMatIdle(i);
         Serial.printf("FAULT: Mat %u stuck active (input GPIO %u) - "
@@ -155,20 +156,20 @@ void loop() {
     // Always consume the event, so a stomp during a lockout is discarded
     // instead of firing the instant the lockout ends.
     const bool fired = mats[i].eventFired();
-    if (fired && !lockoutActive) {
-      const uint32_t lockoutMs = config::lockoutMs(i);
+    if (fired && !lockout_active) {
+      const uint32_t lockout_ms = config::lockoutMs(i);
       if (config::SERIAL_LOG_EVENTS) {
         Serial.printf(
             "Mat %u triggered (input GPIO %u -> media %u / light %u); "
             "ignoring all mats for %lu ms\n",
             i + 1, config::MAT_INPUT_PINS[i], config::MEDIA_TRIGGER_PINS[i],
-            config::LIGHT_TRIGGER_PINS[i], (unsigned long)lockoutMs);
+            config::LIGHT_TRIGGER_PINS[i], (unsigned long)lockout_ms);
       }
-      triggerMat(i, now);
-      lockoutActive = true;
-      lockoutUntil = now + lockoutMs;
+      triggerMat(i, now_ms);
+      lockout_active = true;
+      lockout_until_ms = now_ms + lockout_ms;
     }
   }
 
-  serviceOutputs(now);
+  serviceOutputs(now_ms);
 }

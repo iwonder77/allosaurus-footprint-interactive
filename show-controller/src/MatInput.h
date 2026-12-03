@@ -48,7 +48,7 @@ public:
    * @brief True while the line is stuck active (failed closed). No events fire
    * while faulted; it clears on its own once the line recovers.
    */
-  bool faulted() const { return state_ == State::Faulted; }
+  bool faulted() const { return state_ == State::FAULTED; }
 
   /**
    * @brief Instantaneous, polarity-adjusted raw read with no debounce. Handy
@@ -58,18 +58,18 @@ public:
 
 private:
   enum class State : uint8_t {
-    WaitForRelease, // boot-safe entry + cooldown; needs a clean release
-    Armed,          // idle, ready to detect a press
-    PressDebounce,  // active edge seen; validating it is stable
-    PressConfirm,   // debounced-pressed; waiting to reach minimum on-time
-    Held,           // event fired; waiting for release
-    Faulted         // line stuck active past MAT_STUCK_MS; awaiting recovery
+    WAIT_FOR_RELEASE, // boot-safe entry + cooldown; needs a clean release
+    ARMED,            // idle, ready to detect a press
+    PRESS_DEBOUNCE,   // active edge seen; validating it is stable
+    PRESS_CONFIRM,    // debounced-pressed; waiting to reach minimum on-time
+    HELD,             // event fired; waiting for release
+    FAULTED           // line stuck active past MAT_STUCK_MS; awaiting recovery
   };
 
   uint8_t pin_ = 0;
-  State state_ = State::WaitForRelease;
+  State state_ = State::WAIT_FOR_RELEASE;
   bool pressed_ = false;
   bool event_ = false;
-  uint32_t t_mark_ = 0;       // ms timestamp of the last significant transition
-  uint32_t active_since_ = 0; // ms timestamp the line last went active
+  uint32_t t_mark_ms_ = 0;       // time of the last significant transition
+  uint32_t active_since_ms_ = 0; // time the line last went active
 };
