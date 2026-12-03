@@ -20,6 +20,7 @@
 #include "esp_task_wdt.h"
 
 #include "src/Config.h"
+#include "src/Debug.h"
 #include "src/MatInput.h"
 
 // One detector per mat. Index i drives index i of every output bank below.
@@ -120,7 +121,7 @@ void setup() {
 
   watchdogBegin();
 
-  Serial.println(F("Allosaurus Footprint Interactive - ready"));
+  DEBUG_PRINTLN(F("Allosaurus Footprint Interactive - ready"));
 }
 
 void loop() {
@@ -144,12 +145,12 @@ void loop() {
       mat_faulted[i] = faulted;
       if (faulted) {
         forceMatIdle(i);
-        Serial.printf("FAULT: Mat %u stuck active (input GPIO %u) - "
-                      "check for a failed-closed mat/short\n",
-                      i + 1, config::MAT_INPUT_PINS[i]);
+        DEBUG_PRINTF("FAULT: Mat %u stuck active (input GPIO %u) - "
+                     "check for a failed-closed mat/short\n",
+                     i + 1, config::MAT_INPUT_PINS[i]);
       } else {
-        Serial.printf("RECOVERED: Mat %u back to normal (input GPIO %u)\n",
-                      i + 1, config::MAT_INPUT_PINS[i]);
+        DEBUG_PRINTF("RECOVERED: Mat %u back to normal (input GPIO %u)\n",
+                     i + 1, config::MAT_INPUT_PINS[i]);
       }
     }
 
@@ -159,11 +160,11 @@ void loop() {
     if (fired && !lockout_active) {
       const uint32_t lockout_ms = config::lockoutMs(i);
       if (config::SERIAL_LOG_EVENTS) {
-        Serial.printf(
-            "Mat %u triggered (input GPIO %u -> media %u / light %u); "
-            "ignoring all mats for %lu ms\n",
-            i + 1, config::MAT_INPUT_PINS[i], config::MEDIA_TRIGGER_PINS[i],
-            config::LIGHT_TRIGGER_PINS[i], (unsigned long)lockout_ms);
+        DEBUG_PRINTF("Mat %u triggered (input GPIO %u -> media %u / light %u); "
+                     "ignoring all mats for %lu ms\n",
+                     i + 1, config::MAT_INPUT_PINS[i],
+                     config::MEDIA_TRIGGER_PINS[i],
+                     config::LIGHT_TRIGGER_PINS[i], (unsigned long)lockout_ms);
       }
       triggerMat(i, now_ms);
       lockout_active = true;
