@@ -42,18 +42,18 @@ constexpr uint16_t FRAME_INTERVAL_MS = 1000 / TARGET_FPS;
 // One cycle = snake wipe + full-red hold + fade; the hold fills whatever the
 // wipe and fade leave. Each cycle is its mat's clip minus 1 s, so the strip is
 // back to idle before the video ends. Index-matched to Mat.
-constexpr uint32_t VIDEO_LENGTHS_MS[] = {
+constexpr uint32_t CYCLE_LENGTHS_MS[] = {
     12000, // hatchling (13 s clip)
     16000, // juvenile (17 s clip)
     21000, // adult (22 s clip)
 };
-static_assert(sizeof(VIDEO_LENGTHS_MS) / sizeof(VIDEO_LENGTHS_MS[0]) ==
+static_assert(sizeof(CYCLE_LENGTHS_MS) / sizeof(CYCLE_LENGTHS_MS[0]) ==
                   static_cast<size_t>(Mat::ADULT) + 1,
               "one cycle length per mat");
 
 // This board's full animation cycle.
 constexpr uint32_t TOTAL_CYCLE_MS =
-    VIDEO_LENGTHS_MS[static_cast<size_t>(BOARD_MAT)];
+    CYCLE_LENGTHS_MS[static_cast<size_t>(BOARD_MAT)];
 
 // Smooth cross-fade from full red back to the amber idle glow at the end of the
 // cycle. This is carved out of TOTAL_CYCLE_MS, not added on top.
@@ -67,7 +67,7 @@ constexpr uint32_t SNAKE_WIPE_MS =
 // Checks every mat's cycle, not only BOARD_MAT's, so any one build proves all
 // three boards fit.
 constexpr bool everyCycleFits() {
-  for (uint32_t cycle_ms : VIDEO_LENGTHS_MS) {
+  for (uint32_t cycle_ms : CYCLE_LENGTHS_MS) {
     if (SNAKE_WIPE_MS + FADE_TO_IDLE_MS > cycle_ms) {
       return false;
     }

@@ -25,7 +25,7 @@
 /*
  * MatTrigger — non-blocking, debounced press detector for one active-low input.
  * Fires eventFired() exactly once per validated stomp. begin() starts in
- * WaitForRelease so a mat held at power-on never produces a spurious trigger.
+ * WAIT_FOR_RELEASE so a mat held at power-on never produces a spurious trigger.
  * Same state machine as show-controller's MatInput, minus fault detection.
  */
 class MatTrigger {
@@ -33,54 +33,55 @@ public:
   void begin(uint8_t pin) {
     pin_ = pin;
     pinMode(pin_, config::MAT_USE_INTERNAL_PULLUP ? INPUT_PULLUP : INPUT);
-    state_ = WaitForRelease;
+    state_ = State::WAIT_FOR_RELEASE;
     event_ = false;
-    t_mark_ = millis();
+    t_mark_ms_ = millis();
   }
 
   // Advance the state machine. Non-blocking; call every loop.
   void update() {
-    const uint32_t now = millis();
+    const uint32_t now_ms = millis();
     const bool active = rawActive();
 
     switch (state_) {
-    case WaitForRelease: // boot-safe entry + cooldown; needs continuous release
+    case State::WAIT_FOR_RELEASE:
+      // Boot-safe entry + cooldown: needs a continuous release.
       if (active) {
-        t_mark_ = now;
-      } else if (now - t_mark_ >= config::MAT_REARM_MS) {
-        state_ = Armed;
+        t_mark_ms_ = now_ms;
+      } else if (now_ms - t_mark_ms_ >= config::MAT_REARM_MS) {
+        state_ = State::ARMED;
       }
       break;
 
-    case Armed:
+    case State::ARMED:
       if (active) { // first active edge
-        t_mark_ = now;
-        state_ = PressDebounce;
+        t_mark_ms_ = now_ms;
+        state_ = State::PRESS_DEBOUNCE;
       }
       break;
 
-    case PressDebounce:
+    case State::PRESS_DEBOUNCE:
       if (!active) {
-        state_ = Armed; // dropped during debounce -> chatter
-      } else if (now - t_mark_ >= config::MAT_DEBOUNCE_MS) {
-        state_ = PressConfirm;
+        state_ = State::ARMED; // dropped during debounce -> chatter
+      } else if (now_ms - t_mark_ms_ >= config::MAT_DEBOUNCE_MS) {
+        state_ = State::PRESS_CONFIRM;
       }
       break;
 
-    case PressConfirm: // min-on measured from the first edge
+    case State::PRESS_CONFIRM: // min-on measured from the first edge
       if (!active) {
-        t_mark_ = now;
-        state_ = WaitForRelease; // released too soon -> too short
-      } else if (now - t_mark_ >= config::MAT_MIN_ON_MS) {
+        t_mark_ms_ = now_ms;
+        state_ = State::WAIT_FOR_RELEASE; // released too soon -> too short
+      } else if (now_ms - t_mark_ms_ >= config::MAT_MIN_ON_MS) {
         event_ = true; // VALIDATED STOMP — latch the event
-        state_ = Held;
+        state_ = State::HELD;
       }
       break;
 
-    case Held:
+    case State::HELD:
       if (!active) {
-        t_mark_ = now; // begin cooldown
-        state_ = WaitForRelease;
+        t_mark_ms_ = now_ms; // begin cooldown
+        state_ = State::WAIT_FOR_RELEASE;
       }
       break;
     }
@@ -101,31 +102,31 @@ private:
     return config::MAT_ACTIVE_LOW ? (level == LOW) : (level == HIGH);
   }
 
-  enum State : uint8_t {
-    WaitForRelease,
-    Armed,
-    PressDebounce,
-    PressConfirm,
-    Held
+  enum class State : uint8_t {
+    WAIT_FOR_RELEASE,
+    ARMED,
+    PRESS_DEBOUNCE,
+    PRESS_CONFIRM,
+    HELD
   };
 
   uint8_t pin_ = 0;
-  State state_ = WaitForRelease;
+  State state_ = State::WAIT_FOR_RELEASE;
   bool event_ = false;
-  uint32_t t_mark_ = 0;
+  uint32_t t_mark_ms_ = 0;
 };
 
 // ----- RUNTIME STATE -----
 CRGB leds[config::NUM_LEDS];
 MatTrigger mat;
 
-enum Mode : uint8_t { IDLE, SNAKE, SNAKE_HOLD, FADE_TO_IDLE };
-Mode mode = IDLE;
+enum class Mode : uint8_t { IDLE, SNAKE, SNAKE_HOLD, FADE_TO_IDLE };
+Mode mode = Mode::IDLE;
 
-float snakeHead = 0.0f;   // leading-pixel position, fractional
-uint32_t lastFrameMs = 0; // last rendered frame timestamp
-uint32_t holdStart = 0;   // full-red dwell start timestamp
-uint32_t fadeStart = 0;   // fade-to-idle start timestamp
+float snake_head_px = 0.0f; // leading-pixel position, fractional
+uint32_t last_frame_ms = 0; // last rendered frame timestamp
+uint32_t hold_start_ms = 0; // full-red dwell start timestamp
+uint32_t fade_start_ms = 0; // fade-to-idle start timestamp
 
 // Paint the whole strip with the amber idle glow.
 void renderIdle() {
@@ -134,27 +135,27 @@ void renderIdle() {
 }
 
 // Begin the red snake wipe from the first pixel.
-void startSnake(uint32_t now) {
-  mode = SNAKE;
-  snakeHead = 0.0f;
-  lastFrameMs = now;
+void startSnake(uint32_t now_ms) {
+  mode = Mode::SNAKE;
+  snake_head_px = 0.0f;
+  last_frame_ms = now_ms;
 }
 
 // Advance and draw one snake frame: pixels at/behind the head are red, pixels
 // ahead of it keep the amber idle glow. Transitions to SNAKE_HOLD at the end.
-void updateSnake(uint32_t now) {
-  const uint32_t dtMs = now - lastFrameMs;
-  if (dtMs < config::FRAME_INTERVAL_MS)
+void updateSnake(uint32_t now_ms) {
+  const uint32_t dt_ms = now_ms - last_frame_ms;
+  if (dt_ms < config::FRAME_INTERVAL_MS)
     return;
-  lastFrameMs = now;
+  last_frame_ms = now_ms;
 
-  snakeHead += config::SNAKE_SPEED_PPS * (dtMs / 1000.0f);
+  snake_head_px += config::SNAKE_SPEED_PPS * (dt_ms / 1000.0f);
 
-  int head = (int)snakeHead;
-  bool reachedEnd = false;
+  int head = (int)snake_head_px;
+  bool reached_end = false;
   if (head >= config::NUM_LEDS - 1) {
     head = config::NUM_LEDS - 1;
-    reachedEnd = true;
+    reached_end = true;
   }
 
   for (int i = 0; i < config::NUM_LEDS; ++i) {
@@ -162,30 +163,31 @@ void updateSnake(uint32_t now) {
   }
   FastLED.show();
 
-  if (reachedEnd) {
-    mode = SNAKE_HOLD;
-    holdStart = now;
+  if (reached_end) {
+    mode = Mode::SNAKE_HOLD;
+    hold_start_ms = now_ms;
   }
 }
 
 // Cross-fade the whole strip from full red back to the amber idle glow over
 // FADE_TO_IDLE_MS, then settle into IDLE. The strip is uniform here, so one
 // blended color fills every pixel.
-void updateFade(uint32_t now) {
-  const uint32_t dtMs = now - lastFrameMs;
-  if (dtMs < config::FRAME_INTERVAL_MS)
+void updateFade(uint32_t now_ms) {
+  const uint32_t dt_ms = now_ms - last_frame_ms;
+  if (dt_ms < config::FRAME_INTERVAL_MS)
     return;
-  lastFrameMs = now;
+  last_frame_ms = now_ms;
 
-  const uint32_t elapsed = now - fadeStart;
-  if (elapsed >= config::FADE_TO_IDLE_MS) {
-    mode = IDLE;
+  const uint32_t elapsed_ms = now_ms - fade_start_ms;
+  if (elapsed_ms >= config::FADE_TO_IDLE_MS) {
+    mode = Mode::IDLE;
     renderIdle();
     return;
   }
 
   // 0 -> full red, 255 -> full idle color.
-  const uint8_t amount = (uint8_t)(elapsed * 255UL / config::FADE_TO_IDLE_MS);
+  const uint8_t amount =
+      (uint8_t)(elapsed_ms * 255UL / config::FADE_TO_IDLE_MS);
   fill_solid(leds, config::NUM_LEDS,
              blend(config::SNAKE_COLOR, config::IDLE_COLOR, amount));
   FastLED.show();
@@ -202,34 +204,34 @@ void setup() {
 }
 
 void loop() {
-  const uint32_t now = millis();
+  const uint32_t now_ms = millis();
 
   mat.update();
   const bool stomped = mat.eventFired();
 
   switch (mode) {
-  case IDLE:
+  case Mode::IDLE:
     if (stomped)
-      startSnake(now); // stomps during animation are ignored
+      startSnake(now_ms); // stomps during animation are ignored
     break;
 
-  case SNAKE:
-    updateSnake(now);
+  case Mode::SNAKE:
+    updateSnake(now_ms);
     break;
 
-  case SNAKE_HOLD:
+  case Mode::SNAKE_HOLD:
     // Full-red hold: `stomped` is still consumed above but deliberately
     // ignored here, so no input can retrigger until the timer elapses.
-    if (now - holdStart >= config::FULL_RED_HOLD_MS) {
-      mode = FADE_TO_IDLE;
-      fadeStart = now;
-      lastFrameMs = now;
+    if (now_ms - hold_start_ms >= config::FULL_RED_HOLD_MS) {
+      mode = Mode::FADE_TO_IDLE;
+      fade_start_ms = now_ms;
+      last_frame_ms = now_ms;
     }
     break;
 
-  case FADE_TO_IDLE:
+  case Mode::FADE_TO_IDLE:
     // Smooth return to idle; stomps remain ignored until the fade completes.
-    updateFade(now);
+    updateFade(now_ms);
     break;
   }
 }
