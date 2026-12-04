@@ -192,7 +192,7 @@ the clip, so the strip has been idle for 2 s by the time the mats re-arm.
 ### Per-board builds
 
 Each QuinLED board accompanies one mat's video, so its cycle length is chosen at
-compile time by a single switch at the top of `led-strip-driver.ino`:
+compile time by a single switch at the top of `led-strip-driver/src/Config.h`:
 
 ```cpp
 // ===== SET PER INSTALLATION - see docs/firmware.md "Per-board builds" =====
@@ -209,7 +209,7 @@ The committed value is `Mat::ADULT`. To flash a board:
    The tagged commit holds the committed value; the tag name records which mat
    was flashed.
 4. Restore the committed value:
-   `git checkout -- led-strip-driver/led-strip-driver.ino`.
+   `git checkout -- led-strip-driver/src/Config.h`.
 
 Every build checks all three cycle lengths, not only the selected one, so a
 length too short for the wipe and fade fails to compile whichever board you
