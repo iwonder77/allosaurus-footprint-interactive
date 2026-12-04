@@ -1,25 +1,21 @@
 /**
- * Allosaurus Footprint Interactive — LED strip controller
- * File: quinled-diguno.ino
- * Board: QuinLED Dig-Uno (ESP32-based; LED outputs are level-shifted to 5V)
- * Strip: WS2815 addressable, 152 pixels
+ * Interactive: Allosaurus Footprint Interactive
+ * File: led-strip-driver.ino
  *
- * Behaviour:
- *   - IDLE: the whole strip holds a constant warm white / amber glow.
- *   - On a stomp (GPIO15 pulled LOW by the optocoupler mat-trigger board) a
- *     fast red "snake" wipes down the strip: a leading pixel advances and every
- *     pixel it passes stays red, overtaking the amber glow. When the head
- *     reaches the final pixel the strip holds full red for FULL_RED_HOLD_MS
- *     (ignoring any further stomps), then cross-fades smoothly back to the
- *     amber idle glow.
+ * Description:
+ * LED strip driver, one board per mat. Holds a warm amber idle glow and, when
+ * the show controller signals this mat's stomp, wipes the strip red, holds,
+ * then fades back to idle.
  *
- * The GPIO15 input is debounced with the same active-low state machine used by
- * the esp32 mat sketch (debounce window + minimum on-time + re-arm cooldown,
- * plus boot-safety), so contact/optocoupler chatter can't double-fire.
+ * Author: Isai Sanchez
+ * Date: 7-22-2026
+ * Board: QuinLED Dig-Uno (ESP32)
+ * Notes:
+ *   - Input: GPIO32, driven by this mat's show-controller light trigger.
+ *   - Strip: WS2815, 152 pixels.
+ *   - Animation, timing and per-board builds: docs/firmware.md
  *
- * PER-BOARD BUILD: each QuinLED board accompanies one mat's video, and its
- * animation cycle equals that video's length, selected at COMPILE TIME with
- * -DBOARD_ID=n (see the "Per-board video length" section below).
+ * (c) Thanksgiving Point Exhibits Electronics Team — 2026
  */
 
 #include <FastLED.h>
@@ -42,42 +38,27 @@ const CRGB SNAKE_COLOR = CRGB::Red;
 constexpr float SNAKE_SPEED_PPS = 100.0f;
 constexpr uint8_t TARGET_FPS = 120; // render cap
 
-// ===================== Per-board video length (compile-time) =============
-/*
- * This board's animation runs for exactly one video length: the snake wipe, the
- * full-red hold, and the closing fade back to idle. The hold is whatever time
- * is left after the wipe and fade, so wipe + hold + fade always sums to
- * TOTAL_CYCLE_MS (see the derivation below) — raise SNAKE_SPEED_PPS and the
- * hold grows, lower it and the hold shrinks. Stomps on MAT_INPUT_PIN are
- * ignored for the whole cycle.
- *
- * Each QuinLED board accompanies one mat's video, so TOTAL_CYCLE_MS is that
- * video's length, chosen at COMPILE TIME. All three lengths live in the array
- * below (index-matched to the mats, mirroring VIDEO_LENGTH_MS[] in the esp32
- * sketch); BOARD_ID picks which one THIS board uses:
- *
- *   arduino-cli compile --build-property \
- *     compiler.cpp.extra_flags=-DBOARD_ID=2 --fqbn esp32:esp32:esp32 \
- *     quinled-diguno
- *
- * A plain build with no -DBOARD_ID defaults to mat 1, so it still
- * compiles/runs.
- */
+// ===================== Per-board cycle length (compile-time) =============
+// One cycle = snake wipe + full-red hold + fade; the hold fills whatever the
+// wipe and fade leave. Each cycle is its mat's clip minus 1 s, so the strip is
+// back to idle before the video ends.
+// BOARD_ID picks this board's mat (edit the #define or pass -DBOARD_ID=n):
+// 1 = hatchling, 2 = juvenile, 3 = adult.
 #ifndef BOARD_ID
 #define BOARD_ID 3
 #endif
 
 constexpr uint32_t VIDEO_LENGTHS_MS[] = {
-    12000, // hatchling footprint mat clip length
-    16000, // juvenile footprint mat clip length
-    21000, // adult footprint mat clip length
+    12000, // hatchling (13 s clip)
+    16000, // juvenile (17 s clip)
+    21000, // adult (22 s clip)
 };
 static_assert(
     BOARD_ID >= 1 && BOARD_ID <= (int)(sizeof(VIDEO_LENGTHS_MS) /
                                        sizeof(VIDEO_LENGTHS_MS[0])),
     "BOARD_ID must be 1..3; set it with -DBOARD_ID=n at compile time");
 
-// This board's animation cycle == its video length.
+// This board's full animation cycle.
 constexpr uint32_t TOTAL_CYCLE_MS = VIDEO_LENGTHS_MS[BOARD_ID - 1];
 
 // Smooth cross-fade from full red back to the amber idle glow at the end of the
@@ -96,17 +77,16 @@ constexpr uint32_t FULL_RED_HOLD_MS =
 
 constexpr uint16_t FRAME_INTERVAL_MS = 1000 / TARGET_FPS;
 
-// ===================== Mat trigger input (optocoupler) ====================
-// GPIO15 idles HIGH (external pull-up on the opto board) and is pulled LOW when
-// the mat is stomped. GPIO15 is an ESP32 strapping pin that must be HIGH at
-// boot — idle-HIGH satisfies that, so this wiring is boot-safe.
+// ===================== Mat trigger input ==================================
+// GPIO32 is wired to this mat's light-trigger output on the show controller
+// (GPIO16/17/18), which idles HIGH and pulses LOW for 200 ms per stomp.
 #define MAT_INPUT_PIN 32
 constexpr bool MAT_ACTIVE_LOW = true;
-// `false` if external pull-up present
+// Holds the line idle (HIGH) if the trigger wire comes loose
 constexpr bool MAT_USE_INTERNAL_PULLUP = true;
 
-// Three independent debounce knobs (see the esp32 sketch's Config.h for the
-// rationale of each). MAT_MIN_ON_MS must be >= MAT_DEBOUNCE_MS.
+// The show controller's three debounce knobs (docs/firmware.md), with a longer
+// re-arm. MAT_MIN_ON_MS must be >= MAT_DEBOUNCE_MS.
 constexpr uint16_t MAT_DEBOUNCE_MS = 10; // edge stability window
 constexpr uint16_t MAT_MIN_ON_MS = 30;   // min dwell to count
 constexpr uint16_t MAT_REARM_MS = 1000;  // min off-time before re-arming
@@ -115,6 +95,7 @@ constexpr uint16_t MAT_REARM_MS = 1000;  // min off-time before re-arming
  * MatTrigger — non-blocking, debounced press detector for one active-low input.
  * Fires eventFired() exactly once per validated stomp. begin() starts in
  * WaitForRelease so a mat held at power-on never produces a spurious trigger.
+ * Same state machine as show-controller's MatInput, minus fault detection.
  */
 class MatTrigger {
 public:

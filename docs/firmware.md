@@ -3,9 +3,6 @@
 The reasoning behind the firmware, kept here so the source comments can stay
 short.
 
-> Work in progress: this page currently covers the `show-controller/` sketch.
-> Notes for `led-strip-driver/` are still to come.
-
 ## Show controller (`show-controller/`)
 
 ### One video at a time
@@ -138,4 +135,67 @@ void loop() {
   mat.update();                 // call as often as possible; never blocks
   if (mat.eventFired()) { ... } // fires exactly once per validated stomp
 }
+```
+
+## LED strip driver (`led-strip-driver/`)
+
+One QuinLED Dig-Uno per mat drives a 152-pixel WS2815 strip. The Dig-Uno is
+ESP32-based, and its LED outputs are level-shifted to 5 V.
+
+### Behaviour
+
+- **Idle:** the whole strip holds a constant warm white / amber glow.
+- **On a stomp:** a fast red "snake" wipes down the strip: a leading pixel
+  advances and every pixel it passes stays red, overtaking the amber glow. When
+  the head reaches the final pixel the strip holds full red for
+  `FULL_RED_HOLD_MS` (ignoring any further stomps), then cross-fades smoothly
+  back to the amber idle glow.
+
+### Trigger input
+
+GPIO32 is wired to this mat's `LIGHT_TRIGGER_PINS[i]` output on the show
+controller (GPIO16/17/18), so it idles HIGH and is pulsed LOW for
+`OUTPUT_PULSE_MS` (200 ms) on each validated stomp. The 200 ms pulse comfortably
+clears this sketch's 30 ms `MAT_MIN_ON_MS`.
+
+The input is debounced with the same active-low state machine as `MatInput`
+(debounce window + minimum on-time + re-arm cooldown, plus boot safety), so a
+glitch on the trigger line can't double-fire. Unlike `MatInput`, it has no fault
+detection, and it re-arms after 1000 ms instead of 80 ms.
+
+The internal pull-up is enabled so the line stays idle (HIGH) if the trigger
+wire comes loose.
+
+### Animation cycle
+
+Each board's animation runs for exactly one cycle: the snake wipe, the full-red
+hold, and the closing fade back to idle. The hold is whatever time is left after
+the wipe and fade, so wipe + hold + fade always sums to `TOTAL_CYCLE_MS`. Raise
+`SNAKE_SPEED_PPS` and the hold grows; lower it and the hold shrinks. Stomps on
+`MAT_INPUT_PIN` are ignored for the whole cycle.
+
+```
+TOTAL_CYCLE_MS = SNAKE_WIPE_MS + FULL_RED_HOLD_MS + FADE_TO_IDLE_MS
+SNAKE_WIPE_MS  = (NUM_LEDS - 1) / SNAKE_SPEED_PPS
+```
+
+| Board (`BOARD_ID`) | Clip | `TOTAL_CYCLE_MS` | Wipe    | Hold     | Fade    |
+| ------------------ | ---- | ---------------- | ------- | -------- | ------- |
+| 1: hatchling       | 13 s | 12000 ms         | 1510 ms | 9490 ms  | 1000 ms |
+| 2: juvenile        | 17 s | 16000 ms         | 1510 ms | 13490 ms | 1000 ms |
+| 3: adult           | 22 s | 21000 ms         | 1510 ms | 18490 ms | 1000 ms |
+
+Each cycle is deliberately 1 s shorter than its mat's clip, so the strip is
+back to idle before the video ends. The show controller's lockout runs 1 s past
+the clip, so the strip has been idle for 2 s by the time the mats re-arm.
+
+### Per-board builds
+
+Each QuinLED board accompanies one mat's video, so its cycle length is chosen at
+compile time. All three lengths live in `VIDEO_LENGTHS_MS[]`, index-matched to
+the mats, and `BOARD_ID` picks which one this board uses. Edit the `#define` (a
+plain build is mat 3, adult), or pass it at build time:
+
+```
+arduino-cli compile --build-property compiler.cpp.extra_flags=-DBOARD_ID=2 led-strip-driver
 ```
