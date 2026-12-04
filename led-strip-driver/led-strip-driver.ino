@@ -20,6 +20,12 @@
 
 #include <FastLED.h>
 
+// Which mat's video this board's strip accompanies.
+enum class Mat : uint8_t { HATCHLING, JUVENILE, ADULT };
+
+// ===== SET PER INSTALLATION - see docs/firmware.md "Per-board builds" =====
+constexpr Mat BOARD_MAT = Mat::ADULT;
+
 // ===================== LED strip ==========================================
 constexpr uint16_t NUM_LEDS = 152;
 constexpr uint8_t LED_DATA_PIN = 3; // QuinLED Dig-Uno LED data output
@@ -41,25 +47,19 @@ constexpr uint8_t TARGET_FPS = 120; // render cap
 // ===================== Per-board cycle length (compile-time) =============
 // One cycle = snake wipe + full-red hold + fade; the hold fills whatever the
 // wipe and fade leave. Each cycle is its mat's clip minus 1 s, so the strip is
-// back to idle before the video ends.
-// BOARD_ID picks this board's mat (edit the #define or pass -DBOARD_ID=n):
-// 1 = hatchling, 2 = juvenile, 3 = adult.
-#ifndef BOARD_ID
-#define BOARD_ID 3
-#endif
-
+// back to idle before the video ends. Index-matched to Mat.
 constexpr uint32_t VIDEO_LENGTHS_MS[] = {
     12000, // hatchling (13 s clip)
     16000, // juvenile (17 s clip)
     21000, // adult (22 s clip)
 };
-static_assert(
-    BOARD_ID >= 1 && BOARD_ID <= (int)(sizeof(VIDEO_LENGTHS_MS) /
-                                       sizeof(VIDEO_LENGTHS_MS[0])),
-    "BOARD_ID must be 1..3; set it with -DBOARD_ID=n at compile time");
+static_assert(sizeof(VIDEO_LENGTHS_MS) / sizeof(VIDEO_LENGTHS_MS[0]) ==
+                  static_cast<size_t>(Mat::ADULT) + 1,
+              "one cycle length per mat");
 
 // This board's full animation cycle.
-constexpr uint32_t TOTAL_CYCLE_MS = VIDEO_LENGTHS_MS[BOARD_ID - 1];
+constexpr uint32_t TOTAL_CYCLE_MS =
+    VIDEO_LENGTHS_MS[static_cast<size_t>(BOARD_MAT)];
 
 // Smooth cross-fade from full red back to the amber idle glow at the end of the
 // cycle. This is carved out of TOTAL_CYCLE_MS, not added on top.
@@ -69,9 +69,20 @@ constexpr uint32_t FADE_TO_IDLE_MS = 1000;
 // NUM_LEDS-1 at SNAKE_SPEED_PPS); the rest of the budget is the full-red hold.
 constexpr uint32_t SNAKE_WIPE_MS =
     (uint32_t)((NUM_LEDS - 1) / SNAKE_SPEED_PPS * 1000.0f);
-static_assert(
-    SNAKE_WIPE_MS + FADE_TO_IDLE_MS <= TOTAL_CYCLE_MS,
-    "Snake wipe + fade exceed TOTAL_CYCLE_MS; raise the total or speed");
+
+// Checks every mat's cycle, not only BOARD_MAT's, so any one build proves all
+// three boards fit.
+constexpr bool everyCycleFits() {
+  for (uint32_t cycle_ms : VIDEO_LENGTHS_MS) {
+    if (SNAKE_WIPE_MS + FADE_TO_IDLE_MS > cycle_ms) {
+      return false;
+    }
+  }
+  return true;
+}
+static_assert(everyCycleFits(),
+              "a mat's cycle is shorter than the snake wipe + fade; raise its "
+              "length or the snake speed");
 constexpr uint32_t FULL_RED_HOLD_MS =
     TOTAL_CYCLE_MS - SNAKE_WIPE_MS - FADE_TO_IDLE_MS;
 

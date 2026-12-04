@@ -179,11 +179,11 @@ TOTAL_CYCLE_MS = SNAKE_WIPE_MS + FULL_RED_HOLD_MS + FADE_TO_IDLE_MS
 SNAKE_WIPE_MS  = (NUM_LEDS - 1) / SNAKE_SPEED_PPS
 ```
 
-| Board (`BOARD_ID`) | Clip | `TOTAL_CYCLE_MS` | Wipe    | Hold     | Fade    |
-| ------------------ | ---- | ---------------- | ------- | -------- | ------- |
-| 1: hatchling       | 13 s | 12000 ms         | 1510 ms | 9490 ms  | 1000 ms |
-| 2: juvenile        | 17 s | 16000 ms         | 1510 ms | 13490 ms | 1000 ms |
-| 3: adult           | 22 s | 21000 ms         | 1510 ms | 18490 ms | 1000 ms |
+| `BOARD_MAT`      | Clip | `TOTAL_CYCLE_MS` | Wipe    | Hold     | Fade    |
+| ---------------- | ---- | ---------------- | ------- | -------- | ------- |
+| `Mat::HATCHLING` | 13 s | 12000 ms         | 1510 ms | 9490 ms  | 1000 ms |
+| `Mat::JUVENILE`  | 17 s | 16000 ms         | 1510 ms | 13490 ms | 1000 ms |
+| `Mat::ADULT`     | 22 s | 21000 ms         | 1510 ms | 18490 ms | 1000 ms |
 
 Each cycle is deliberately 1 s shorter than its mat's clip, so the strip is
 back to idle before the video ends. The show controller's lockout runs 1 s past
@@ -192,10 +192,25 @@ the clip, so the strip has been idle for 2 s by the time the mats re-arm.
 ### Per-board builds
 
 Each QuinLED board accompanies one mat's video, so its cycle length is chosen at
-compile time. All three lengths live in `VIDEO_LENGTHS_MS[]`, index-matched to
-the mats, and `BOARD_ID` picks which one this board uses. Edit the `#define` (a
-plain build is mat 3, adult), or pass it at build time:
+compile time by a single switch at the top of `led-strip-driver.ino`:
 
+```cpp
+// ===== SET PER INSTALLATION - see docs/firmware.md "Per-board builds" =====
+constexpr Mat BOARD_MAT = Mat::ADULT;
 ```
-arduino-cli compile --build-property compiler.cpp.extra_flags=-DBOARD_ID=2 led-strip-driver
-```
+
+The committed value is `Mat::ADULT`. To flash a board:
+
+1. Set `BOARD_MAT` to that board's mat: `Mat::HATCHLING`, `Mat::JUVENILE` or
+   `Mat::ADULT`.
+2. Build and upload: `arduino-cli compile --upload -p <port> led-strip-driver`.
+3. Tag the deployment, one tag per board, e.g.
+   `git tag -a deploy/<date>-led-hatchling -m "flashed to hatchling LED board"`.
+   The tagged commit holds the committed value; the tag name records which mat
+   was flashed.
+4. Restore the committed value:
+   `git checkout -- led-strip-driver/led-strip-driver.ino`.
+
+Every build checks all three cycle lengths, not only the selected one, so a
+length too short for the wipe and fade fails to compile whichever board you
+build. A misspelled mat fails to compile too.
