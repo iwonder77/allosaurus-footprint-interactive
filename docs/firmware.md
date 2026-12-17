@@ -3,7 +3,7 @@
 The reasoning behind the firmware, kept here so the source comments can stay
 short.
 
-## Show controller (`show-controller/`)
+## Show controller (`firmware/show-controller/`)
 
 ### One video at a time
 
@@ -137,7 +137,7 @@ void loop() {
 }
 ```
 
-## LED strip driver (`led-strip-driver/`)
+## LED strip driver (`firmware/led-strip-driver/`)
 
 One QuinLED Dig-Uno per mat drives a 152-pixel WS2815 strip. The Dig-Uno is
 ESP32-based, and its LED outputs are level-shifted to 5 V.
@@ -192,7 +192,8 @@ the clip, so the strip has been idle for 2 s by the time the mats re-arm.
 ### Per-board builds
 
 Each QuinLED board accompanies one mat's video, so its cycle length is chosen at
-compile time by a single switch at the top of `led-strip-driver/src/Config.h`:
+compile time by a single switch at the top of
+`firmware/led-strip-driver/src/Config.h`:
 
 ```cpp
 // ===== SET PER INSTALLATION - see docs/firmware.md "Per-board builds" =====
@@ -203,13 +204,14 @@ The committed value is `Mat::ADULT`. To flash a board:
 
 1. Set `BOARD_MAT` to that board's mat: `Mat::HATCHLING`, `Mat::JUVENILE` or
    `Mat::ADULT`.
-2. Build and upload: `arduino-cli compile --upload -p <port> led-strip-driver`.
+2. Build and upload:
+   `arduino-cli compile --upload -p <port> firmware/led-strip-driver`.
 3. Tag the deployment, one tag per board, e.g.
    `git tag -a deploy/<date>-led-hatchling -m "flashed to hatchling LED board"`.
    The tagged commit holds the committed value; the tag name records which mat
    was flashed.
 4. Restore the committed value:
-   `git checkout -- led-strip-driver/src/Config.h`.
+   `git checkout -- firmware/led-strip-driver/src/Config.h`.
 
 Every build checks all three cycle lengths, not only the selected one, so a
 length too short for the wipe and fade fails to compile whichever board you
