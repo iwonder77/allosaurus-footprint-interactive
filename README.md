@@ -4,24 +4,6 @@ Three-channel, optically-isolated 24 V input board plus ESP32 show controller th
 
 ---
 
-## At a Glance
-
-|                       |                                                                                                 |
-| --------------------- | ----------------------------------------------------------------------------------------------- |
-| **Input domain**      | 24 V DC current loop, one per mat (field wiring, up to ~10 ft)                                  |
-| **Logic domain**      | 3.3 V, shared with the controller (no level shifting needed)                                    |
-| **Channels / mats**   | 3 - `hatchling`, `juvenile`, `adult` (one per footprint mat)                                    |
-| **Input per channel** | ASOSafety safety mat (normally-open, passive dry contact)                                       |
-| **Isolation**         | onsemi **H11L1M** optocoupler - one per channel                                                 |
-| **Controller**        | **ESP32-DevKitC** (`fqbn: esp32:esp32:esp32`) firmware sketch in `esp32/`                       |
-| **Input logic**       | Mat pressed → `Vo` LOW (**active-low**, external pull-up idles HIGH)                            |
-| **Output banks**      | Media (BrightSign) + LED Light Strip (controlled by QuinLED), both **active-low** 200 ms pulses |
-| **Show rule**         | First stomp wins; all mats locked out until that clip finishes                                  |
-| **PCB**               | `2-layer, JLCPCB fab + assembly`                                                                |
-| **Status**            | PCB version June 2026 designed (see `ERRATA.md`) · firmware complete                            |
-
----
-
 ![3D PCB Model](docs/assets/optoisolation-board-3d-model.png)
 
 ---
