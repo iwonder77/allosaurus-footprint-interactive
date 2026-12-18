@@ -263,8 +263,8 @@
 			(on_board yes)
 			(in_pos_files yes)
 			(duplicate_pin_numbers_are_jumpers no)
-			(property "Reference" "U4"
-				(at -2.54 27.0354 0)
+			(property "Reference" "U3"
+				(at 1.524 -2.032 0)
 				(show_name no)
 				(do_not_autoplace no)
 				(effects
@@ -514,7 +514,7 @@
 				(pin output line
 					(at 45.72 22.86 180)
 					(length 2.54)
-					(name "LED2(GPIO16)"
+					(name "LED1(GPIO16)"
 						(effects
 							(font
 								(size 1.27 1.27)
@@ -532,7 +532,7 @@
 				(pin output line
 					(at 45.72 16.51 180)
 					(length 2.54)
-					(name "LED1(GPIO_3)"
+					(name "LED2(GPIO_3)"
 						(effects
 							(font
 								(size 1.27 1.27)
@@ -575,7 +575,7 @@
 			(in_pos_files yes)
 			(duplicate_pin_numbers_are_jumpers no)
 			(property "Reference" "U4"
-				(at -2.54 27.0354 0)
+				(at 1.524 -1.778 0)
 				(show_name no)
 				(do_not_autoplace no)
 				(effects
@@ -825,7 +825,7 @@
 				(pin output line
 					(at 45.72 22.86 180)
 					(length 2.54)
-					(name "LED2(GPIO16)"
+					(name "LED1(GPIO16)"
 						(effects
 							(font
 								(size 1.27 1.27)
@@ -843,7 +843,7 @@
 				(pin output line
 					(at 45.72 16.51 180)
 					(length 2.54)
-					(name "LED1(GPIO_3)"
+					(name "LED2(GPIO_3)"
 						(effects
 							(font
 								(size 1.27 1.27)
@@ -885,8 +885,8 @@
 			(on_board yes)
 			(in_pos_files yes)
 			(duplicate_pin_numbers_are_jumpers no)
-			(property "Reference" "U4"
-				(at -2.54 27.0354 0)
+			(property "Reference" "U5"
+				(at 1.778 -2.286 0)
 				(show_name no)
 				(do_not_autoplace no)
 				(effects
@@ -1136,7 +1136,7 @@
 				(pin output line
 					(at 45.72 22.86 180)
 					(length 2.54)
-					(name "LED2(GPIO16)"
+					(name "LED1(GPIO16)"
 						(effects
 							(font
 								(size 1.27 1.27)
@@ -1154,7 +1154,7 @@
 				(pin output line
 					(at 45.72 16.51 180)
 					(length 2.54)
-					(name "LED1(GPIO_3)"
+					(name "LED2(GPIO_3)"
 						(effects
 							(font
 								(size 1.27 1.27)
