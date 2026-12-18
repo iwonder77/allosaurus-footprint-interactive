@@ -2,9 +2,7 @@
 
 An ESP32 interactive exhibit controller and a custom optoisolated input board that turn three industrial safety mats into reliable triggers for synchronized video and LED animations, running unattended 24/7 in the Need for Speed exhibit at Thanksgiving Point's Museum of Ancient Life.
 
-<!-- Demo video: in GitHub's web editor, drag the MP4 onto this comment. GitHub
-uploads it and inserts a user-attachments link; keep that link on its own line
-and delete this comment. -->
+https://github.com/user-attachments/assets/610d36ec-160b-41cc-9dec-3e92202e9a65
 
 ![Angled render of the stomp pad optoisolation board](assets/optoisolation-board-3d-model.png)
 
