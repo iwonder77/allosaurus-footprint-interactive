@@ -265,7 +265,7 @@
       "internal_id": "",
       "mfg": "",
       "mpn": "",
-      "sch_revision": "vJune 2026"
+      "sch_revision": "vDec 2026"
     },
     "layer_pairs": [],
     "layer_presets": [],
@@ -726,7 +726,7 @@
         "uuid": "2141a6ab-0156-4507-bf79-c777284c7175"
       }
     ],
-    "used_designators": "LED2,U1-4,#PWR5-6,#PWR8,#PWR11-24,C3-6,D3-6,R3-9,J2-5",
+    "used_designators": "#FLG1-12,SW1-3,LED2-4,#PWR1-31,C3-6,D3-6,U1-6,R3-9,J1-5",
     "variants": []
   },
   "sheets": [
