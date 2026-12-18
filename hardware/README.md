@@ -10,6 +10,19 @@ Revision vJune 2026: a 40 × 45 mm, two-layer, 1.6 mm board with three identical
 channels, one per mat. JLCPCB fabricated the board and placed the SMD parts; the
 through-hole parts (optocouplers and connectors) were hand-soldered.
 
+<p align="center">
+  <img src="../assets/optoisolation-board-top.png" alt="Top render of the optoisolation board" width="45%">
+  <img src="../assets/optoisolation-board-bottom.png" alt="Bottom render showing the split ground pours and the isolation slot" width="45%">
+</p>
+
+<!-- Photo of the built board: save it as assets/optoisolation-board-photo.jpg,
+then replace this comment with:
+![Built board](../assets/optoisolation-board-photo.jpg) -->
+
+The schematic (click it for the PDF):
+
+[![Optoisolation board schematic](../assets/optoisolation-board-schematic.svg)](../assets/optoisolation-board-schematic.pdf)
+
 ### Design Requirements
 
 The input board needed to:
@@ -140,7 +153,8 @@ board full reverse immunity; see
 **Isolation strategy.** `GND1` (24 V) and `GND2` (3.3 V) are separate nets that
 **never** connect on the board - the only crossing is the opto's light barrier.
 The barrier is a straight line down the centre of the board, with all three
-optocouplers oriented identically across it:
+optocouplers oriented identically across it. Both of these features show in the
+bottom render above:
 
 - **Split pours.** `GND1` and `GND2` are separate bottom-layer copper pours with
   a 2.0 mm gap between them. Measured on the KiCad board, that gap is the
@@ -196,7 +210,9 @@ for the next board spin are tracked in
 The system schematic, [`system.kicad_sch`](system/system.kicad_sch) (revision
 vDec 2026), draws each module as a black box showing only the pins that get
 wired. This section covers what the drawing can't: module revisions, interface
-levels, grounding, power and the media path.
+levels, grounding, power and the media path. Click the drawing for the PDF:
+
+[![System wiring schematic](../assets/system-schematic.svg)](../assets/system-schematic.pdf)
 
 ### Light controllers
 
@@ -259,6 +275,46 @@ Neither path touches the ESP32. The BrightSign's HDMI output runs through an
 HDBaseT sender and a Cat cable to the Epson projector's built-in HDBaseT input,
 which covers the long run to the projector. Its 3.5 mm audio output feeds a
 directional speaker with a built-in amplifier.
+
+## Exports
+
+The schematic PDFs and SVGs and the board renders in [`assets/`](../assets/) are
+generated with `kicad-cli`, which ships with KiCad. Re-run these from the repo
+root after any design change:
+
+```sh
+KICAD=/Applications/KiCad/KiCad.app/Contents/MacOS/kicad-cli  # macOS install path
+OPTO=hardware/stomp-pad-optoisolation-board/stomp-pad-optoisolation-board
+SYS=hardware/system/system
+
+# Schematics: PDF to download, SVG to show in the READMEs.
+# SVG export writes <project>.svg into a folder, hence the renames.
+$KICAD sch export pdf -o assets/optoisolation-board-schematic.pdf $OPTO.kicad_sch
+$KICAD sch export pdf -o assets/system-schematic.pdf $SYS.kicad_sch
+$KICAD sch export svg -o assets $OPTO.kicad_sch
+mv assets/stomp-pad-optoisolation-board.svg assets/optoisolation-board-schematic.svg
+$KICAD sch export svg -o assets $SYS.kicad_sch
+mv assets/system.svg assets/system-schematic.svg
+
+# Board renders: top, bottom and an angled view
+$KICAD pcb render --quality high --side top --width 1600 --height 1800 \
+  -o assets/optoisolation-board-top.png $OPTO.kicad_pcb
+$KICAD pcb render --quality high --side bottom --width 1600 --height 1800 \
+  -o assets/optoisolation-board-bottom.png $OPTO.kicad_pcb
+$KICAD pcb render --quality high --side top --rotate "-35,0,-25" --perspective \
+  --zoom 0.7 --width 1600 --height 1200 \
+  -o assets/optoisolation-board-3d-model.png $OPTO.kicad_pcb
+```
+
+Two settings decide how the renders look:
+
+- **Board colour** comes from the board's stackup: Board Setup → Board Stackup →
+  Physical Stackup, where both solder mask layers are set to Blue to match the
+  real board.
+- **Through-hole models** (the optocouplers, headers and 24 V terminal) only
+  appear if Through-hole Models is switched on in the Appearance panel of
+  KiCad's 3D viewer. `kicad-cli` reads the same setting, saved as
+  `show_footprints_normal` in KiCad's `3d_viewer.json`.
 
 [h11l1m]: https://www.onsemi.com/pdf/datasheet/h11l3m-d.pdf
 [esp32]: https://www.espressif.com/sites/default/files/documentation/esp32_datasheet_en.pdf
