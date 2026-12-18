@@ -62,7 +62,8 @@ about 0.1 W while a mat is held, 40% of its 250 mW rating.
 **Indicator in series.** The indicator LED shares the IR LED's current, so it
 lights only when the sense LED is actually driven: direct confirmation for
 maintenance staff. The cost is that an open-failed indicator also breaks the
-sense path; see **Planned revisions**.
+sense path; see
+[ERRATA-1](stomp-pad-optoisolation-board/ERRATA.md#errata-1-indicator-led-in-series-with-the-sense-led).
 
 ### Output: a Schmitt-trigger optocoupler
 
@@ -130,23 +131,34 @@ P_{R_1} = \frac{(24\,\mathrm{V} - V_{F(D_2)})^2}{R_1}
 $$
 
 That is over twice R1's 250 mW rating, so the board survives a brief miswire but
-not a sustained one. A single series Schottky on the 24 V input is the tidier
-belt-and-suspenders option if full reverse immunity is ever wanted.
+not a sustained one. A series Schottky on the 24 V input would give the whole
+board full reverse immunity; see
+[ERRATA-3](stomp-pad-optoisolation-board/ERRATA.md#errata-3-r1-overheats-under-a-sustained-reverse-polarity-miswire).
 
 ### Layout
 
 **Isolation strategy.** `GND1` (24 V) and `GND2` (3.3 V) are separate nets that
 **never** connect on the board - the only crossing is the opto's light barrier.
-Two separate bottom-layer copper pours with a 2.0 mm gap, the barrier line
-running through each optocoupler, all three optos oriented identically. Measured
-on the KiCad board, that 2.0 mm pour gap is the closest approach between 24
-V-side and 3.3 V-side copper; on the top layer the closest is 5.2 mm, between an
-optocoupler's pin 1 and pin 6 pads. This is functional isolation for a 24 V
-field circuit (noise, ground offsets, transients), not mains-safety isolation.
+The barrier is a straight line down the centre of the board, with all three
+optocouplers oriented identically across it:
+
+- **Split pours.** `GND1` and `GND2` are separate bottom-layer copper pours with
+  a 2.0 mm gap between them. Measured on the KiCad board, that gap is the
+  closest approach between 24 V-side and 3.3 V-side copper; on the top layer the
+  closest is 5.2 mm, between an optocoupler's pin 1 and pin 6 pads.
+- **Isolation slot.** A 1.0 mm routed slot runs down the middle of that gap for
+  about 31.5 mm, under all three optocouplers and centred between their input
+  and output pins. Along its length, a surface leakage path (dust, moisture)
+  can't cross straight over; it has to go around the slot's ends, which
+  lengthens the creepage distance.
+
+This is functional isolation for a 24 V field circuit (noise, ground offsets,
+transients), not mains-safety isolation.
 
 **Routing.** `+24V` is routed at 0.5 mm (net class `Input_24V`) and everything
 else at 0.3 mm, with 0.3 mm clearance; the 10 vias are 0.9 mm with 0.4 mm holes.
-DRC reports no errors, only 6 warnings for silkscreen close to the board edge.
+DRC reports no errors. Its 6 silkscreen warnings are the optocouplers' outlines
+crossing the slot, which is harmless: silkscreen can't print over a cutout.
 
 ### Manufacturing
 
@@ -173,23 +185,11 @@ BOM was corrected to match.
 The headers and the 24 V terminal were hand-soldered along with the
 optocouplers.
 
-### Planned revisions
+### Errata
 
-Three changes are planned for the next board spin. **vJune 2026 is functional
-as-is** - these are improvements, not blockers.
-
-- **ERRATA-1: Indicator LED should be parallel, not series.** vJune 2026 shares
-  one loop current between the IR LED and the indicator. Moving the indicator to
-  its own parallel branch (each LED with its own resistor) lets each current be
-  sized independently and stops an open-failed indicator from killing the sense
-  path. **Recompute the opto current when you do**.
-- **ERRATA-2: Add a TVS at each mat connector.** Given public foot traffic (ESD)
-  over ~10 ft of exposed cable, 24/7 for years, a unidirectional TVS at each
-  input protects the front-end. (It does _not_ protect the ESP32 - the opto
-  already does that.) Recommended, not required.
-- **ERRATA-3: R1 overheats under a sustained reverse-polarity miswire.** About
-  0.53 W in a 250 mW resistor while a mat is held (see **Reverse-polarity
-  protection**). A series Schottky on the 24 V input fixes it.
+**vJune 2026 is functional as deployed.** Known issues and the changes planned
+for the next board spin are tracked in
+[`ERRATA.md`](stomp-pad-optoisolation-board/ERRATA.md).
 
 ## System wiring (`system/`)
 
