@@ -11,13 +11,13 @@ channels, one per mat. JLCPCB fabricated the board and placed the SMD parts; the
 through-hole parts (optocouplers and connectors) were hand-soldered.
 
 <p align="center">
-  <img src="../assets/optoisolation-board-top.png" alt="Top render of the optoisolation board" width="45%">
-  <img src="../assets/optoisolation-board-bottom.png" alt="Bottom render showing the split ground pours and the isolation slot" width="45%">
+  <img src="../assets/optoisolation-board-top.png" alt="Top render of the optoisolation board" height="300">
+  <img src="../assets/optoisolation-board-bottom.png" alt="Bottom render showing the split ground pours and the isolation slot" height="300">
+  <img src="../assets/optoisolation-board-photo.jpg" alt="A board as delivered by JLCPCB, before the through-hole parts were soldered" height="300">
 </p>
 
-<!-- Photo of the built board: save it as assets/optoisolation-board-photo.jpg,
-then replace this comment with:
-![Built board](../assets/optoisolation-board-photo.jpg) -->
+Top and bottom renders, and a board as delivered by JLCPCB with its SMD parts
+placed, before the through-hole parts were hand-soldered.
 
 The schematic (click it for the PDF):
 

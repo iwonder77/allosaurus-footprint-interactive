@@ -59,12 +59,21 @@ triggers together, and then ignores every mat until the clip ends.
 
 ## Hardware
 
-The optoisolation board (revision vJune 2026) is a 40 × 45 mm, two-layer board
-with three identical channels. Manufacturing files were sent to JLCPCB to fabricate and assemble the SMD parts; I hand-soldered the through-hole parts.
+The system schematic shows how every module in the exhibit is wired (click it for
+the PDF):
 
-- [`hardware/README.md`](hardware/README.md): requirements, design choices, calculations, layout, as-built parts and the system wiring.
-- [`ERRATA.md`](hardware/stomp-pad-optoisolation-board/ERRATA.md): known issues and changes planned for the next revision.
-- Schematics: [optoisolation board](assets/optoisolation-board-schematic.pdf), [system wiring](assets/system-schematic.pdf). Fab files: [`hardware/manufacturing/`](hardware/manufacturing/).
+[![System wiring schematic](assets/system-schematic.svg)](assets/system-schematic.pdf)
+
+The optoisolation board (revision vJune 2026) is a 40 × 45 mm, two-layer board
+with three identical channels. Manufacturing files were sent to JLCPCB to
+fabricate and assemble the SMD parts; I hand-soldered the through-hole parts.
+
+- [`hardware/README.md`](hardware/README.md): requirements, design choices,
+  calculations, layout, as-built parts and the system wiring.
+- [`ERRATA.md`](hardware/stomp-pad-optoisolation-board/ERRATA.md): known issues
+  and changes planned for the next revision.
+- [Optoisolation board schematic](assets/optoisolation-board-schematic.pdf) and
+  fab files in [`hardware/manufacturing/`](hardware/manufacturing/).
 
 ## Firmware
 
@@ -113,6 +122,8 @@ in the LED driver to match. Tag each deployment, e.g.
 that mat's clip and runs its strip's red wipe, hold and fade, and the mat's
 green LED on the opto board lights while the mat is pressed. While a clip plays,
 every mat is ignored for about 14, 18 or 23 s: that is by design, not a fault.
+Every connection named below is on the
+[system schematic](assets/system-schematic.pdf).
 
 | Symptom                                           | Check                                                                                                                                        |
 | ------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
