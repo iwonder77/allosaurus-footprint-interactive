@@ -1,119 +1,147 @@
 # Allosaurus Footprint Stomp Pad Interactive
 
-Three-channel, optically-isolated 24 V input board plus ESP32 show controller that turns industrial safety mats ("stomp pads") into clean, debounced triggers for synchronized video and LED strip output at the Need for Speed exhibit in Thanksgiving Point's Museum of Ancient Life. A visitor stomps a footprint mat, and the matching dinosaur's clip plays with an accompanying light strip animation around that Allosaurus' femur bone cast.
+An ESP32 interactive exhibit controller and a custom optoisolated input board that turn three industrial safety mats into reliable triggers for synchronized video and LED animations, running unattended 24/7 in the Need for Speed exhibit at Thanksgiving Point's Museum of Ancient Life.
 
----
+<!-- Demo video: in GitHub's web editor, drag the MP4 onto this comment. GitHub
+uploads it and inserts a user-attachments link; keep that link on its own line
+and delete this comment. -->
 
-![3D PCB Model](assets/optoisolation-board-3d-model.png)
-
----
+![Angled render of the stomp pad optoisolation board](assets/optoisolation-board-3d-model.png)
 
 ## Overview
 
-The Allosaurus Footprint interactive lets visitors stomp on floor-mounted pads to trigger a short video, audio, and light response - a video clip on a BrightSign player and an LED-strip animation on a QuinLED driver - fired in sync from a single step. Each pad is an **industrial normally-open safety mat used here purely as a rugged foot switch** in order to run unattended 24/7 in an abusive museum exhibit environment.
+A visitor stomps on one of three Allosaurus footprints, sized from hatchling to adult. The animation for that growth stage's Allosaurus fades in on the projector, its sound plays from a directional speaker, and the LED strip on the matching bone case lights up.
 
-The obvious approach is to wire each mat's dry contact straight into a GPIO with the internal pull-up and debounce in firmware. That may work on a bench, but is not the bullet proof solution on the floor for the following reasons:
+I designed the optoisolation board and the system wiring, wrote the firmware for
+the show controller and the LED drivers, and installed all of the exhibit's
+electronics. A third party made the animations, and the shop team built the
+cabinets, flooring and mounts.
 
-- The mats sit **up to ~10 ft** from the controller.
-- The exhibit must run **24/7, unattended, for years**, with **hundreds of activations a day** and cannot experience any brown-out or mat trigger failures.
-- Hundreds of visitors means hundreds of potential **ESD events** onto the mat wiring.
-- Industrial-rated mats need a "wetting" current to ensure reliable long-term operation of the dry contacts (part of the reason manufacturers specify connecting to a 24V system)
+## How it works
 
-A bare high-impedance GPIO sense on a 10 ft run is an antenna prone to noise pickup and false triggers. The optoisolation board I designed was a cheap bulletproof add-on to solves both problems at the input stage, so the controller only ever sees a clean, isolated, logic-level edge - then the firmware does debounce, fault detection, and show sequencing on top.
+```mermaid
+flowchart LR
+  mats["3 × safety mats<br/>24 V current loops"] --> opto["Optoisolation board<br/>3 × H11L1M"]
+  opto -- "isolated 3.3 V, active-low" --> esp["ESP32 show controller"]
+  esp -- "200 ms pulse" --> bs["BrightSign XD5<br/>video and audio"]
+  esp -- "200 ms pulse" --> led["3 × QuinLED Dig-Uno<br/>WS2815 strips"]
+  bs -- "HDBaseT" --> proj["Epson projector"]
+  bs -- "3.5 mm audio" --> spk["Directional speaker"]
+```
+
+The show controller validates each stomp, fires that mat's video and light
+triggers together, and then ignores every mat until the clip ends.
+
+## Important design decisions
+
+- **Isolate the mats instead of wiring them straight to GPIO.** The mats sit up
+  to ~10 ft from the controller in a public space, where a high-impedance input
+  picks up noise and ESD. Each mat instead drives a ~10 mA, 24 V current loop
+  through an H11L1M Schmitt-trigger optocoupler, which also keeps a wetting
+  current on the mat's dry contacts. On the board, split ground pours and a
+  routed slot keep the 24 V and logic sides apart.
+- **Size parts against worst-case datasheet limits.** The loop current stays
+  between 9.0 and 10.5 mA across tolerances, over 5× the optocoupler's turn-on
+  threshold. The output's worst-case HIGH of 3.08 V clears the ESP32's 2.48 V
+  input threshold.
+- **Fail closed, then recover without help.** A mat that reads pressed for 10 s
+  (a welded contact, a stuck mat or a shorted cable) is flagged as faulted, and
+  its outputs are forced idle. It re-arms on its own once the line clears. A mat
+  held down at power-on never fires.
+- **One video at a time.** The first valid stomp wins, and every mat is then
+  ignored for that clip's length plus 1s.
+- **Debounce with three independent knobs.** A 10 ms stability window, a 30 ms
+  minimum press and an 80 ms re-arm each reject a different failure (contact
+  chatter, short spikes, bouncy releases), so each can be tuned on its own.
+- **Never block, and recover from hangs.** `loop()` is fully non-blocking and
+  feeds the ESP32's task watchdog; a stall longer than 5 s resets the board
+  instead of freezing the exhibit.
+
+## Hardware
+
+The optoisolation board (revision vJune 2026) is a 40 × 45 mm, two-layer board
+with three identical channels. Manufacturing files were sent to JLCPCB to fabricate and assemble the SMD parts; I hand-soldered the through-hole parts.
+
+- [`hardware/README.md`](hardware/README.md): requirements, design choices, calculations, layout, as-built parts and the system wiring.
+- [`ERRATA.md`](hardware/stomp-pad-optoisolation-board/ERRATA.md): known issues and changes planned for the next revision.
+- Schematics: [optoisolation board](assets/optoisolation-board-schematic.pdf), [system wiring](assets/system-schematic.pdf). Fab files: [`hardware/manufacturing/`](hardware/manufacturing/).
+
+## Firmware
+
+Two sketches, both on ESP32s:
+
+- [`show-controller/`](firmware/show-controller/) runs on an ESP32-DevKitC. It
+  debounces the mats with a boot-safe, fail-closed state machine (`MatInput`),
+  enforces the one-video lockout and pulses the triggers without blocking.
+- [`led-strip-driver/`](firmware/led-strip-driver/) runs on each Dig-Uno. It
+  holds an amber idle glow; on a trigger it runs a red wipe, holds full red and
+  fades back, timed to that mat's clip. One sketch serves all three boards, and
+  a single `BOARD_MAT` setting picks the mat.
+
+Timing, the state machine and the animation cycle are covered in
+[`firmware/README.md`](firmware/README.md).
+
+| Mat       | Opto input | Video trigger → BrightSign | Light trigger → Dig-Uno GPIO32 |
+| --------- | ---------- | -------------------------- | ------------------------------ |
+| Hatchling | GPIO13     | GPIO21 → GPIO0 (pin 3)     | GPIO16                         |
+| Juvenile  | GPIO14     | GPIO22 → GPIO1 (pin 4)     | GPIO17                         |
+| Adult     | GPIO15     | GPIO23 → GPIO2 (pin 5)     | GPIO18                         |
+
+Every trigger idles HIGH and pulses LOW for 200 ms. Each Dig-Uno drives its
+strip from GPIO3 (the LED2 terminal).
+
+## Building and flashing
+
+Each sketch's `sketch.yaml` pins its toolchain (ESP32 core 3.3.11, plus FastLED
+3.10.9 for the LED driver), so a build today matches what is deployed. With
+[`arduino-cli`](https://arduino.github.io/arduino-cli/):
+
+```sh
+arduino-cli compile --upload -p <port> firmware/show-controller
+arduino-cli compile --upload -p <port> firmware/led-strip-driver
+```
+
+Before flashing an LED driver, set `BOARD_MAT` to that board's mat (see
+[per-board builds](firmware/README.md#per-board-builds)). If a clip's length
+changes, update `VIDEO_LENGTH_MS` in the show controller and `CYCLE_LENGTHS_MS`
+in the LED driver to match. Tag each deployment, e.g.
+`git tag -a deploy/<date>-show-controller`.
+
+## Maintenance
+
+**What working looks like.** Each strip holds a warm amber glow. A stomp plays
+that mat's clip and runs its strip's red wipe, hold and fade, and the mat's
+green LED on the opto board lights while the mat is pressed. While a clip plays,
+every mat is ignored for about 14, 18 or 23 s: that is by design, not a fault.
+
+| Symptom                                           | Check                                                                                                                                        |
+| ------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| One mat never triggers                            | That mat's green LED on the opto board. Dark when stomped: the mat, its cable or the 24 V supply. Lit: the wire from the board to the ESP32. |
+| No mat triggers                                   | The 24 V adapter (every green LED stays dark) or the ESP32's 5 V supply.                                                                     |
+| Video plays but the strip doesn't, or the reverse | That mat's trigger wire to the Dig-Uno or BrightSign, and its ground at the `GND2` terminal block.                                           |
+| A strip is completely dark                        | That Dig-Uno's 12 V supply, then power-cycle the Dig-Uno.                                                                                    |
+| A mat stops responding after being held           | Fault protection: a mat pressed for 10 s is ignored until released, then recovers within a second.                                           |
+
+The show controller recovers from hangs on its own: its watchdog resets it
+within 5 s. For more detail, connect a laptop to its USB port at 115200 baud. It
+logs every stomp, plus a `FAULT:` line when a mat sticks and a `RECOVERED:` line
+when it clears.
+
+## Repository layout
+
+```
+assets/                          renders, schematic PDFs and SVGs, photos
+firmware/
+  show-controller/               ESP32-DevKitC show controller sketch
+  led-strip-driver/              QuinLED Dig-Uno LED sketch
+  README.md                      firmware design notes
+hardware/
+  stomp-pad-optoisolation-board/ KiCad project and ERRATA.md
+  system/                        system wiring schematic
+  manufacturing/                 JLCPCB Gerbers, BOM and CPL
+  README.md                      hardware design notes
+```
 
 ---
 
-# Hardware
-
-The optoisolation board's design notes (requirements, circuit, threshold analysis, planned revisions and PCB layout) are in [hardware/README.md](hardware/README.md).
-
----
-
-# Firmware
-
-`esp32/` — a single non-blocking sketch that reads the three mats, validates each stomp, and fires the matching media + light triggers. No RTOS tasks, no delays; `loop()` runs the whole thing and feeds a hardware watchdog every pass.
-
-## Pinout — `esp32/`
-
-All constants live in `src/Config.h`. Index `i` ties together input `[i]`, media `[i]`, and light `[i]` (mat 1 = hatchling, 2 = juvenile, 3 = adult).
-
-| GPIO     | Direction           | Connects to                         | Constant                |
-| -------- | ------------------- | ----------------------------------- | ----------------------- |
-| 13       | Input (active-low)  | `Vo1` - hatchling opto output       | `MAT_INPUT_PINS[0]`     |
-| 14       | Input (active-low)  | `Vo2` - juvenile opto output        | `MAT_INPUT_PINS[1]`     |
-| 15       | Input (active-low)  | `Vo3` - adult opto output           | `MAT_INPUT_PINS[2]`     |
-| 21       | Output (active-low) | BrightSign trigger - hatchling clip | `MEDIA_TRIGGER_PINS[0]` |
-| 22       | Output (active-low) | BrightSign trigger - juvenile clip  | `MEDIA_TRIGGER_PINS[1]` |
-| 23       | Output (active-low) | BrightSign trigger - adult clip     | `MEDIA_TRIGGER_PINS[2]` |
-| 16       | Output (active-low) | QuinLED trigger - hatchling strip   | `LIGHT_TRIGGER_PINS[0]` |
-| 17       | Output (active-low) | QuinLED trigger - juvenile strip    | `LIGHT_TRIGGER_PINS[1]` |
-| 18       | Output (active-low) | QuinLED trigger - adult strip       | `LIGHT_TRIGGER_PINS[2]` |
-| 25/26/27 | _reserved_          | former audio bank (WAV Trigger)     | - (do not reuse)        |
-
-## Behavior
-
-**Debounce / validation (per mat).** Three independent timing knobs in `Config.h`, each rejecting a different failure mode — deliberately not collapsed into one value:
-
-| Knob              | Default | Rejects                                                                                 |
-| ----------------- | ------- | --------------------------------------------------------------------------------------- |
-| `MAT_DEBOUNCE_MS` | 10 ms   | fast edge chatter - line must be stable this long                                       |
-| `MAT_MIN_ON_MS`   | 30 ms   | short spikes - press must dwell this long to count (≥ debounce); also the event latency |
-| `MAT_REARM_MS`    | 80 ms   | bouncy releases - line must read clear this long to re-arm                              |
-
-**One video at a time (global lockout).** The first validated stomp wins: its clip is triggered and **every** mat input is ignored until that clip finishes, so a video always plays start-to-finish and is never cut off or re-triggered. Lockout = `VIDEO_LENGTH_MS[i]` (13 / 17 / 22 s) + `RETRIGGER_HEADROOM_MS` (1 s) → ~14 / 18 / 23 s. A stomp arriving during a lockout is **discarded**, not queued. This is a different mechanism from `MAT_REARM_MS` (a low-level per-mat cooldown).
-
-**Fail-closed detection.** If a mat reads active continuously for `MAT_STUCK_MS` (10 s - far longer than any real stomp: a welded contact, a stuck mat, or a shorted line), that mat is flagged **faulted**: it stops emitting events and its outputs are forced idle so a stuck input can't leave a device asserted. It auto-recovers after the line reads clear for `MAT_FAULT_RECOVER_MS` (500 ms), re-arming through the boot-safe path.
-
-**Boot-safe.** Each detector starts in `WaitForRelease`, so a mat already held down at power-on never produces a spurious event - it arms only after a confirmed clean release.
-
-**Watchdog.** `loop()` is fully non-blocking and feeds the task watchdog (TWDT) every pass. If anything ever wedges the main task past `WDT_TIMEOUT_MS` (5 s), the watchdog panics and resets the board - the exhibit self-recovers instead of hanging.
-
-## Architecture
-
-The `.ino` handles bring-up (pin setup, watchdog subscribe) and the per-mat loop; the real press logic lives in `src/`.
-
-- **`MatInput`**: a non-blocking, debounced press detector for one active-low opto input, owning only its own state machine (no dependency on Serial or the outputs). `update()` advances it, `eventFired()` latches true exactly once per validated stomp (reading clears it), `pressed()` / `faulted()` / `rawActive()` expose state. The FSM: `WaitForRelease → Armed → PressDebounce → PressConfirm → Held`, with `Faulted` entered from anywhere on a stuck line. Fault and min-on timing are measured against `millis()` marks, so nothing blocks.
-- **Main sketch (`esp32.ino`)**: owns one `MatInput` per mat and two output banks (`BANK_MEDIA`, `BANK_LIGHT`) in an index-aligned table, so `triggerMat(i)` fires both of mat `i`'s lines at once and `serviceOutputs()` returns each to idle after the pulse width — non-blocking, so mat scanning never stalls behind an in-flight pulse. It owns the global lockout, logs faults/recoveries once on their edge, and forces a faulted mat's outputs idle. The lockout comparison is rollover-safe (`(int32_t)(now - lockoutUntil) >= 0`).
-- **`Config.h`**: single source of truth for pins, polarity, and all timing. `constexpr` throughout (compile-time, zero RAM). Everything you'd tune on the bench lives here so the logic modules stay untouched.
-
-## Deployment & Bring-up
-
-### Flashing
-
-Platform is set in `sketch.yaml` (`esp32:esp32:esp32`). `default_port` is committed as `/dev/cu.usbserial-0001` - **change it to your machine's serial port**, or pass `-p <port>` on upload. A plain `arduino-cli compile` / `upload` builds and flashes the sketch.
-
-### Tuning on the real mat
-
-Leave `SERIAL_LOG_EVENTS = true` and watch the serial console at **115200**. Then:
-
-- **Double-triggers on one stomp** → increase `MAT_DEBOUNCE_MS` (and/or `MAT_REARM_MS`).
-- **Missed / dropped stomps** → decrease `MAT_MIN_ON_MS` (keep it ≥ `MAT_DEBOUNCE_MS`).
-- Set `VIDEO_LENGTH_MS[]` to the **real** clip durations per mat - these drive the lockout, so a value shorter than the clip will let the exhibit re-arm mid-video.
-
-### What working looks like
-
-| Event             | Serial line                                                                           |
-| ----------------- | ------------------------------------------------------------------------------------- |
-| Boot              | `Allosaurus Footprint Interactive - ready`                                            |
-| Valid stomp       | `Mat N triggered (input GPIO .. -> media .. / light ..); ignoring all mats for .. ms` |
-| Stuck mat / short | `FAULT: Mat N stuck active (input GPIO ..) - check for a failed-closed mat/short`     |
-| Fault clears      | `RECOVERED: Mat N back to normal (input GPIO ..)`                                     |
-
-### When something is wrong
-
-| Symptom                                            | Likely cause                              | Check                                                                                |
-| -------------------------------------------------- | ----------------------------------------- | ------------------------------------------------------------------------------------ |
-| A mat never triggers                               | Input wiring / opto / that mat            | Does the on-board indicator LED light on press? Is `Vo` reaching the right GPIO?     |
-| A stomp fires media but not lights (or vice-versa) | One output bank's wire                    | That mat's `MEDIA`/`LIGHT` GPIO to the device input, plus common ground              |
-| Downstream device never reacts to a pulse          | Polarity / reference mismatch             | Device must trigger on an **active-LOW** pulse and share ground; input must be 3.3 V |
-| `FAULT: Mat N stuck active` on repeat              | Welded contact, stuck mat, or shorted run | Inspect that mat and its cable; fault clears itself once the line reads clear        |
-| Exhibit ignores stomps for ~15–25 s                | **Not a fault** — global lockout          | A clip is playing; by design all mats are ignored until it ends                      |
-| Board reboots every few seconds                    | Watchdog fired — `loop()` stalled         | Something is blocking the main task; check recent changes / peripherals              |
-
-### Quirks worth knowing
-
-- **Simultaneous stomps: first wins.** If two mats are hit close together, only the first registers; the rest are ignored (not queued) until the clip finishes. Intended - one video at a time.
-- **A stomp during a video does nothing.** Discarded, not buffered, so the exhibit never "fires late" when the lockout ends.
-- **Audio is not wired.** An audio bank (SparkFun + Robertsonics WAV Trigger) was prototyped and removed; GPIO 25/26/27 are reserved. To restore it, re-add `AUDIO_TRIGGER_PINS[] = {25, 26, 27}`, its `static_assert`, and a `BANK_AUDIO` entry in `OUTPUT_BANK_PINS`.
-
----
+© 2026 Thanksgiving Point Exhibits Electronics Team
