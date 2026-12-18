@@ -42,20 +42,22 @@ film that makes aging switches flaky. This sets a _floor_ on the sense-branch
 current independent of the opto's switching threshold.
 
 **Loop current.** With a mat closed, the two 1 kΩ resistors (R1, R2) set the
-current through the IR LED and the indicator:
+current through the IR LED and the indicator. With typical forward voltages, 1.2
+V for the H11L1M at 10 mA and 3.2 V for the LTST-C150TGKT indicator at 20 mA:
 
 $$
 I_F = \frac{V_{24} - V_{F(\mathrm{IR})} - V_{F(\mathrm{ind})}}{R_1 + R_2}
-\approx \frac{24\,\mathrm{V} - 1.2\,\mathrm{V} - (2.0\ \text{to}\ 3.2)\,\mathrm{V}}{2\,\mathrm{k\Omega}}
-\approx 9.8\ \text{to}\ 10.4\,\mathrm{mA}
+= \frac{24\,\mathrm{V} - 1.2\,\mathrm{V} - 3.2\,\mathrm{V}}{2\,\mathrm{k\Omega}}
+= 9.8\,\mathrm{mA}
 $$
 
-1.2 V is the H11L1M's typical forward voltage at 10 mA. The indicator's forward
-voltage depends on the LED part; 2.0–3.2 V covers common green LEDs. That is
-over 6× the H11L1M's 1.6 mA maximum turn-on threshold (onsemi recommends a 10%
-guard band for LED ageing) and about a third of its 30 mA absolute maximum. Each
-resistor dissipates about 0.1 W while a mat is held, within the 0.25 W typical
-of the 1206 size used.
+Across the datasheet extremes (both LEDs at maximum forward voltage with the ±5%
+resistors high, or the indicator at its 2.8 V minimum with the resistors low),
+it stays between about 9.0 and 10.5 mA at a nominal 24 V. Even the low end is
+over 5× the H11L1M's 1.6 mA maximum turn-on threshold (onsemi recommends a 10%
+guard band for LED ageing); the high end is about a third of the H11L1M's 30 mA
+absolute maximum and half the indicator's 20 mA rating. Each resistor dissipates
+about 0.1 W while a mat is held, 40% of its 250 mW rating.
 
 **Indicator in series.** The indicator LED shares the IR LED's current, so it
 lights only when the sense LED is actually driven: direct confirmation for
@@ -110,46 +112,71 @@ firmware does far more than that - see the
 
 ### Reverse-polarity protection
 
-D2 (1N4148W) spans R2 and both LEDs, cathode toward +24 V. In normal use it is
-reverse-biased by about 13–14 V and carries no current. If the 24 V supply is
-wired backwards and a mat is pressed, D2 conducts and holds the reverse voltage
-across both LEDs to one diode drop, well under the H11L1M's 6 V reverse-voltage
-rating.
+D2 (an MCC 1N4148W-TP, rated 100 V and 150 mA) spans R2 and both LEDs, cathode
+toward +24 V. In normal use it is reverse-biased (by about 14 V while a mat is
+pressed) and carries no current. If the 24 V supply is wired backwards and a mat
+is pressed, D2 conducts and holds the reverse voltage across both LEDs to one
+diode drop, under 1 V, well inside the H11L1M's 6 V and the indicator's 5 V
+reverse-voltage ratings.
 
 The weak point is R1. With the supply reversed and a mat held, R1 alone limits
-the current to about 23 mA (taking D2's forward drop as 0.8 V), so it
-dissipates:
+the current to about 23 mA (taking D2's forward drop as 0.9 V; its datasheet
+maximum is 0.855 V at 10 mA and 1.0 V at 50 mA), so it dissipates:
 
 $$
 P_{R_1} = \frac{(24\,\mathrm{V} - V_{F(D_2)})^2}{R_1}
-\approx \frac{(23.2\,\mathrm{V})^2}{1\,\mathrm{k\Omega}}
-\approx 0.54\,\mathrm{W}
+\approx \frac{(23.1\,\mathrm{V})^2}{1\,\mathrm{k\Omega}}
+\approx 0.53\,\mathrm{W}
 $$
 
-That is roughly twice the 0.25 W rating typical of 1206 resistors, so the board
-survives a brief miswire but not a sustained one. A single series Schottky on
-the 24 V input is the tidier belt-and-suspenders option if full reverse immunity
-is ever wanted.
+That is over twice R1's 250 mW rating, so the board survives a brief miswire but
+not a sustained one. A single series Schottky on the 24 V input is the tidier
+belt-and-suspenders option if full reverse immunity is ever wanted.
 
 ### Layout
 
-**Isolation strategy.** `GND1` (24 V) and `GND2` (3.3 V) are
-separate nets that **never** connect on the board - the only crossing is the
-opto's light barrier. Two separate bottom-layer copper pours with a 2.0 mm gap,
-the barrier line running through each optocoupler, all three optos oriented
-identically. Measured on the KiCad board, that 2.0 mm pour gap is the closest
-approach between 24 V-side and 3.3 V-side copper; on the top layer the closest
-is 5.2 mm, between an optocoupler's pin 1 and pin 6 pads. This is functional
-isolation for a 24 V field circuit (noise, ground offsets, transients), not
-mains-safety isolation.
+**Isolation strategy.** `GND1` (24 V) and `GND2` (3.3 V) are separate nets that
+**never** connect on the board - the only crossing is the opto's light barrier.
+Two separate bottom-layer copper pours with a 2.0 mm gap, the barrier line
+running through each optocoupler, all three optos oriented identically. Measured
+on the KiCad board, that 2.0 mm pour gap is the closest approach between 24
+V-side and 3.3 V-side copper; on the top layer the closest is 5.2 mm, between an
+optocoupler's pin 1 and pin 6 pads. This is functional isolation for a 24 V
+field circuit (noise, ground offsets, transients), not mains-safety isolation.
 
 **Routing.** `+24V` is routed at 0.5 mm (net class `Input_24V`) and everything
-else at 0.3 mm, with 0.3 mm clearance and 0.6 mm vias (0.3 mm hole). DRC reports
-no errors, only 6 warnings for silkscreen close to the board edge.
+else at 0.3 mm, with 0.3 mm clearance; the 10 vias are 0.9 mm with 0.4 mm holes.
+DRC reports no errors, only 6 warnings for silkscreen close to the board edge.
+
+### Manufacturing
+
+The files JLCPCB built from are in
+[`hardware/manufacturing/`](../hardware/manufacturing/): Gerber and drill files,
+the BOM with JLCPCB part numbers, and the placement (CPL) file. Regenerating
+them from the committed board with the same KiCad version (10.0.4) reproduces
+every Gerber layer shape for shape, both drill files exactly, and all 21 SMD
+placements, so the committed design is the one that was built.
+
+The BOM lists the parts actually placed. D2, D4 and D6 were first ordered as
+C2128, a 1N4148WS in a SOD-323 package too small for the board's SOD-123 pads;
+the mismatch was caught after ordering, JLCPCB populated C77978 instead, and the
+BOM was corrected to match.
+
+| Ref                    | Part as built                                   | Key ratings                               |
+| ---------------------- | ----------------------------------------------- | ----------------------------------------- |
+| U1–U3                  | onsemi [H11L1M][h11l1m], hand-soldered          | 1.6 mA max turn-on, 30 mA max LED current |
+| D1, D3, D5             | Lite-On [LTST-C150TGKT][c364563], emerald green | `V_F` 2.8–3.6 V at 20 mA, 20 mA max       |
+| D2, D4, D6             | MCC [1N4148W-TP][c77978], SOD-123               | 100 V, 150 mA                             |
+| R1, R2, R4, R5, R7, R8 | UNI-ROYAL [1206W4J0102T5E][c1469], 1 kΩ ±5%     | 250 mW                                    |
+| R3, R6, R9             | UNI-ROYAL [0805W8F2201T5E][c17520], 2.2 kΩ ±1%  | 125 mW                                    |
+| C1–C6                  | Samsung [CL10B104KA8NNNC][c1590], 100 nF X7R    | 25 V                                      |
+
+The headers and the 24 V terminal were hand-soldered along with the
+optocouplers.
 
 ### Planned revisions
 
-Two changes are planned for the next board spin. **vJune 2026 is functional
+Three changes are planned for the next board spin. **vJune 2026 is functional
 as-is** - these are improvements, not blockers.
 
 - **ERRATA-1: Indicator LED should be parallel, not series.** vJune 2026 shares
@@ -161,6 +188,9 @@ as-is** - these are improvements, not blockers.
   over ~10 ft of exposed cable, 24/7 for years, a unidirectional TVS at each
   input protects the front-end. (It does _not_ protect the ESP32 - the opto
   already does that.) Recommended, not required.
+- **ERRATA-3: R1 overheats under a sustained reverse-polarity miswire.** About
+  0.53 W in a 250 mW resistor while a mat is held (see **Reverse-polarity
+  protection**). A series Schottky on the 24 V input fixes it.
 
 ## System wiring (`hardware/system/`)
 
@@ -238,3 +268,8 @@ directional speaker with a built-in amplifier.
 [quinled-wiring]: https://quinled.info/quinled-dig-uno-wiring-guide/
 [hdr-15]: https://www.meanwell.com/Upload/PDF/HDR-15/HDR-15-SPEC.PDF
 [lrs-75]: https://www.meanwell.com/Upload/PDF/LRS-75/LRS-75-SPEC.PDF
+[c364563]: https://www.lcsc.com/product-detail/C364563.html
+[c77978]: https://www.lcsc.com/product-detail/C77978.html
+[c1469]: https://www.lcsc.com/product-detail/C1469.html
+[c17520]: https://www.lcsc.com/product-detail/C17520.html
+[c1590]: https://www.lcsc.com/product-detail/C1590.html
