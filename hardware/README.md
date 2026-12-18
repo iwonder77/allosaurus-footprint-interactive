@@ -4,7 +4,7 @@ The engineering behind the hardware: requirements, design decisions, and the
 calculations that size each part. For what connects to what, read the
 schematics; this document covers what they can't show.
 
-## Stomp pad optoisolation board (`hardware/stomp-pad-optoisolation-board/`)
+## Stomp pad optoisolation board (`stomp-pad-optoisolation-board/`)
 
 Revision vJune 2026: a 40 × 45 mm, two-layer, 1.6 mm board with three identical
 channels, one per mat. JLCPCB fabricated the board and placed the SMD parts; the
@@ -108,7 +108,7 @@ On a press the output transistor discharges C1 almost at once; on release C1
 recharges through R3. That makes it a **glitch filter, not a debouncer**. Mat
 bounce runs for milliseconds, so firmware debounce is still mandatory (and the
 firmware does far more than that - see the
-[Firmware Design Notes](firmware.md)).
+[Firmware Design Notes](../firmware/README.md)).
 
 ### Reverse-polarity protection
 
@@ -150,12 +150,11 @@ DRC reports no errors, only 6 warnings for silkscreen close to the board edge.
 
 ### Manufacturing
 
-The files JLCPCB built from are in
-[`hardware/manufacturing/`](../hardware/manufacturing/): Gerber and drill files,
-the BOM with JLCPCB part numbers, and the placement (CPL) file. Regenerating
-them from the committed board with the same KiCad version (10.0.4) reproduces
-every Gerber layer shape for shape, both drill files exactly, and all 21 SMD
-placements, so the committed design is the one that was built.
+The files JLCPCB built from are in [`manufacturing/`](manufacturing/): Gerber
+and drill files, the BOM with JLCPCB part numbers, and the placement (CPL) file.
+Regenerating them from the committed board with the same KiCad version (10.0.4)
+reproduces every Gerber layer shape for shape, both drill files exactly, and all
+21 SMD placements, so the committed design is the one that was built.
 
 The BOM lists the parts actually placed. D2, D4 and D6 were first ordered as
 C2128, a 1N4148WS in a SOD-323 package too small for the board's SOD-123 pads;
@@ -192,12 +191,12 @@ as-is** - these are improvements, not blockers.
   0.53 W in a 250 mW resistor while a mat is held (see **Reverse-polarity
   protection**). A series Schottky on the 24 V input fixes it.
 
-## System wiring (`hardware/system/`)
+## System wiring (`system/`)
 
-The system schematic, [`system.kicad_sch`](../hardware/system/system.kicad_sch)
-(revision vDec 2026), draws each module as a black box showing only the pins
-that get wired. This section covers what the drawing can't: module revisions,
-interface levels, grounding, power and the media path.
+The system schematic, [`system.kicad_sch`](system/system.kicad_sch) (revision
+vDec 2026), draws each module as a black box showing only the pins that get
+wired. This section covers what the drawing can't: module revisions, interface
+levels, grounding, power and the media path.
 
 ### Light controllers
 

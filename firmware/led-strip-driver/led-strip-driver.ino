@@ -13,7 +13,7 @@
  * Notes:
  *   - Input: GPIO32, driven by this mat's show-controller light trigger.
  *   - Strip: WS2815, 152 pixels.
- *   - Animation, timing and per-board builds: docs/firmware.md
+ *   - Animation, timing and per-board builds: firmware/README.md
  *
  * (c) Thanksgiving Point Exhibits Electronics Team — 2026
  */

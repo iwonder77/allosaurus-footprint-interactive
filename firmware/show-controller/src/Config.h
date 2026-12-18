@@ -4,7 +4,7 @@
  *
  * Single source of truth for pins, polarity, and timing. Everything you might
  * tune on the bench lives here; the reasoning behind each value is in
- * docs/firmware.md.
+ * firmware/README.md.
  */
 
 #include <Arduino.h>

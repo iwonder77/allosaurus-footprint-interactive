@@ -12,7 +12,7 @@
  * Board: ESP32-DevKitC
  * Notes:
  *   - First stomp wins: every mat is ignored until that mat's video ends.
- *   - Signal chain, timing and fault handling: docs/firmware.md
+ *   - Signal chain, timing and fault handling: firmware/README.md
  *
  * (c) Thanksgiving Point Exhibits Electronics Team — 2026
  */
@@ -27,7 +27,7 @@
 static MatInput mats[config::MAT_COUNT];
 
 // Output banks fired together on each stomp; index i in every bank is mat i.
-// (The audio bank was removed; docs/firmware.md explains how to restore it.)
+// (The audio bank was removed; firmware/README.md explains how to restore it.)
 enum OutputBankId : uint8_t { BANK_MEDIA, BANK_LIGHT, BANK_COUNT };
 
 static const uint8_t *const OUTPUT_BANK_PINS[BANK_COUNT] = {

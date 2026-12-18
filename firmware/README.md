@@ -3,13 +3,13 @@
 The reasoning behind the firmware, kept here so the source comments can stay
 short.
 
-## Show controller (`firmware/show-controller/`)
+## Show controller (`show-controller/`)
 
 ### One video at a time
 
-The first validated stomp wins. Every mat input is then ignored until that
-mat's video finishes, so a clip is never in danger of being cut off or
-re-triggered mid-play.
+The first validated stomp wins. Every mat input is then ignored until that mat's
+video finishes, so a clip is never in danger of being cut off or re-triggered
+mid-play.
 
 ### Signal chain
 
@@ -34,10 +34,10 @@ is answered by `MEDIA_TRIGGER_PINS[i]`, `LIGHT_TRIGGER_PINS[i]` and
 
 ### Debounce timing: three independent knobs
 
-The three timing knobs are intentionally **not** collapsed into one value, because
-each one rejects a different failure mode. The defaults are sane starting points.
-Tune them on the real mat with `SERIAL_LOG_EVENTS` on: increase them if you see
-double triggers, decrease them if stomps are missed.
+The three timing knobs are intentionally **not** collapsed into one value,
+because each one rejects a different failure mode. The defaults are sane
+starting points. Tune them on the real mat with `SERIAL_LOG_EVENTS` on: increase
+them if you see double triggers, decrease them if stomps are missed.
 
 | Knob              | Meaning                                                                                                                                                                                                                                                                |
 | ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -55,8 +55,8 @@ release.
 
 A mat "fails closed" when its contact welds shut, the mat is physically stuck
 down, or the long wire run shorts. The optocoupler output is then held LOW
-(active) indefinitely. No real stomp lasts anywhere near this long, so if a mat's
-input stays **continuously** active for `MAT_STUCK_MS`, the mat is flagged
+(active) indefinitely. No real stomp lasts anywhere near this long, so if a
+mat's input stays **continuously** active for `MAT_STUCK_MS`, the mat is flagged
 **faulted**:
 
 - the detector stops emitting stomp events for that mat;
@@ -85,8 +85,8 @@ Within every bank, index `i` is driven by `MAT_INPUT_PINS[i]`, so mat 1 drives
 
 **Audio (removed):** an audio bank was added at first to test a polyphonic audio
 module (SparkFun + Robertsonics WAV Trigger). It was later removed because the
-BrightSign can handle audio. GPIO25/26/27 are left reserved for it. To
-bring audio back, re-add `AUDIO_TRIGGER_PINS[] = {25, 26, 27}` plus its
+BrightSign can handle audio. GPIO25/26/27 are left reserved for it. To bring
+audio back, re-add `AUDIO_TRIGGER_PINS[] = {25, 26, 27}` plus its
 `static_assert`, and add a `BANK_AUDIO` entry to the sketch's `OUTPUT_BANK_PINS`
 table.
 
@@ -110,9 +110,9 @@ A stomp during the lockout is discarded, not queued. The sketch still consumes
 each mat's event every pass, so nothing can fire the instant the lockout ends.
 
 **This is not the same mechanism as `MAT_REARM_MS`.** `MAT_REARM_MS` is a
-low-level debounce cooldown: the minimum continuous off-time before **one** mat's
-detector re-arms. `RETRIGGER_HEADROOM_MS` is the high-level pad added on top of
-the video length for the **global** lockout.
+low-level debounce cooldown: the minimum continuous off-time before **one**
+mat's detector re-arms. `RETRIGGER_HEADROOM_MS` is the high-level pad added on
+top of the video length for the **global** lockout.
 
 ### Watchdog
 
@@ -137,7 +137,7 @@ void loop() {
 }
 ```
 
-## LED strip driver (`firmware/led-strip-driver/`)
+## LED strip driver (`led-strip-driver/`)
 
 One QuinLED Dig-Uno per mat drives a 152-pixel WS2815 strip. The Dig-Uno is
 ESP32-based, and its LED outputs are level-shifted to 5 V.
@@ -185,9 +185,9 @@ SNAKE_WIPE_MS  = (NUM_LEDS - 1) / SNAKE_SPEED_PPS
 | `Mat::JUVENILE`  | 17 s | 16000 ms         | 1510 ms | 13490 ms | 1000 ms |
 | `Mat::ADULT`     | 22 s | 21000 ms         | 1510 ms | 18490 ms | 1000 ms |
 
-Each cycle is deliberately 1 s shorter than its mat's clip, so the strip is
-back to idle before the video ends. The show controller's lockout runs 1 s past
-the clip, so the strip has been idle for 2 s by the time the mats re-arm.
+Each cycle is deliberately 1 s shorter than its mat's clip, so the strip is back
+to idle before the video ends. The show controller's lockout runs 1 s past the
+clip, so the strip has been idle for 2 s by the time the mats re-arm.
 
 ### Per-board builds
 
@@ -196,7 +196,7 @@ compile time by a single switch at the top of
 `firmware/led-strip-driver/src/Config.h`:
 
 ```cpp
-// ===== SET PER INSTALLATION - see docs/firmware.md "Per-board builds" =====
+// ===== SET PER INSTALLATION - see firmware/README.md "Per-board builds" =====
 constexpr Mat BOARD_MAT = Mat::ADULT;
 ```
 

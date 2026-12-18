@@ -8,7 +8,7 @@
  * - Fail-closed: a line stuck active for MAT_STUCK_MS is flagged faulted and
  *   goes quiet until it clears.
  *
- * Timing knobs live in Config.h; the reasoning is in docs/firmware.md.
+ * Timing knobs live in Config.h; the reasoning is in firmware/README.md.
  */
 
 #include <Arduino.h>

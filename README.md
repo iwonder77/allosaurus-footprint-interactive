@@ -4,7 +4,7 @@ Three-channel, optically-isolated 24 V input board plus ESP32 show controller th
 
 ---
 
-![3D PCB Model](docs/assets/optoisolation-board-3d-model.png)
+![3D PCB Model](assets/optoisolation-board-3d-model.png)
 
 ---
 
@@ -25,7 +25,7 @@ A bare high-impedance GPIO sense on a 10 ft run is an antenna prone to noise pic
 
 # Hardware
 
-The optoisolation board's design notes (requirements, circuit, threshold analysis, planned revisions and PCB layout) are in [docs/hardware.md](docs/hardware.md).
+The optoisolation board's design notes (requirements, circuit, threshold analysis, planned revisions and PCB layout) are in [hardware/README.md](hardware/README.md).
 
 ---
 

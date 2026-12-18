@@ -4,7 +4,7 @@
  *
  * Single source of truth for this board's variant, the strip, the animation
  * timing and the trigger input. The reasoning behind each value is in
- * docs/firmware.md.
+ * firmware/README.md.
  */
 
 #include <FastLED.h>
@@ -14,7 +14,7 @@ namespace config {
 // Which mat's video this board's strip accompanies.
 enum class Mat : uint8_t { HATCHLING, JUVENILE, ADULT };
 
-// ===== SET PER INSTALLATION - see docs/firmware.md "Per-board builds" =====
+// ===== SET PER INSTALLATION - see firmware/README.md "Per-board builds" =====
 constexpr Mat BOARD_MAT = Mat::ADULT;
 
 // ----- LED STRIP -----
@@ -89,8 +89,8 @@ constexpr bool MAT_ACTIVE_LOW = true;
 // Holds the line idle (HIGH) if the trigger wire comes loose
 constexpr bool MAT_USE_INTERNAL_PULLUP = true;
 
-// The show controller's three debounce knobs (docs/firmware.md), with a longer
-// re-arm. MAT_MIN_ON_MS must be >= MAT_DEBOUNCE_MS.
+// The show controller's three debounce knobs (firmware/README.md), with a
+// longer re-arm. MAT_MIN_ON_MS must be >= MAT_DEBOUNCE_MS.
 constexpr uint16_t MAT_DEBOUNCE_MS = 10; // edge stability window
 constexpr uint16_t MAT_MIN_ON_MS = 30;   // min dwell to count
 constexpr uint16_t MAT_REARM_MS = 1000;  // min off-time before re-arming
