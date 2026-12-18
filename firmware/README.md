@@ -1,218 +1,149 @@
 # Firmware Design Notes
 
-The reasoning behind the firmware, kept here so the source comments can stay
-short.
+The reasoning behind both sketches, so the source comments can stay short. Pins
+and values live in each sketch's `src/Config.h`.
 
 ## Show controller (`show-controller/`)
 
-### One video at a time
+### Inputs
 
-The first validated stomp wins. Every mat input is then ignored until that mat's
-video finishes, so a clip is never in danger of being cut off or re-triggered
-mid-play.
+Each mat is a dry, normally open contact at the end of a long cable, isolated by
+an H11L1M on the
+[opto board](../hardware/README.md#output-a-schmitt-trigger-optocoupler). The
+board's 2.2 kΩ pull-up idles each line HIGH, so a stomp reads LOW (active-low)
+and the pin is a plain `INPUT`. `MAT_ENABLE_INTERNAL_PULLUP` adds the ESP32's
+pull-up as a failsafe; it is harmless in parallel with the board's.
 
-### Signal chain
+Index `i` is mat `i` everywhere: its input, its media and light outputs and its
+video length.
 
+### Debouncing: `MatInput`
+
+One `MatInput` per mat. `update()` runs every loop without blocking, and
+`eventFired()` returns true once per validated stomp. It knows nothing about
+Serial or the outputs.
+
+```mermaid
+stateDiagram-v2
+  [*] --> WAIT_FOR_RELEASE : begin()
+  WAIT_FOR_RELEASE --> ARMED : released for 80 ms
+  ARMED --> PRESS_DEBOUNCE : pressed
+  PRESS_DEBOUNCE --> ARMED : released (chatter)
+  PRESS_DEBOUNCE --> PRESS_CONFIRM : pressed for 10 ms
+  PRESS_CONFIRM --> WAIT_FOR_RELEASE : released (too short)
+  PRESS_CONFIRM --> HELD : pressed for 30 ms, event fires
+  HELD --> WAIT_FOR_RELEASE : released
+  WAIT_FOR_RELEASE --> FAULTED : pressed for 10 s
+  HELD --> FAULTED : pressed for 10 s
+  FAULTED --> WAIT_FOR_RELEASE : released for 500 ms
 ```
-dry N.O. contact --> long wire run --> H11L1M optoisolator board --> ESP32 input
-```
 
-Each mat is a dry, normally-open contact switch on a long wire run, isolated by
-an H11L1M. The optocoupler output is open-collector with an **external** pull-up
-to 3.3 V, so idle (unpressed) = HIGH and stomped = LOW: the input is
-**active-low**. See the optocoupler schematic for the reasoning behind its
-implementation.
+The three debounce timings each reject a different failure, so each can be tuned
+on its own:
 
-The isolation stage already provides that pull-up, so the input uses a plain
-`INPUT`. Set `MAT_ENABLE_INTERNAL_PULLUP` to `true` only as a failsafe if you
-suspect the external pull-up. The internal ~45 kΩ in parallel is harmless but
-shifts the idle threshold slightly.
+| Setting           | Value | Rejects                                                                                                                |
+| ----------------- | ----- | ---------------------------------------------------------------------------------------------------------------------- |
+| `MAT_DEBOUNCE_MS` | 10 ms | Contact chatter: the line must stay pressed this long before the press is believed.                                    |
+| `MAT_MIN_ON_MS`   | 30 ms | Short spikes: a press must last this long from its first edge. It is also the trigger latency; keep it ≥ the debounce. |
+| `MAT_REARM_MS`    | 80 ms | Bouncy releases: the line must stay released this long before the next press can count.                                |
 
-Index order defines the mat numbering used everywhere else: `MAT_INPUT_PINS[i]`
-is answered by `MEDIA_TRIGGER_PINS[i]`, `LIGHT_TRIGGER_PINS[i]` and
-`VIDEO_LENGTH_MS[i]` (same index).
+Tune them on the real mat with the serial log open: raise them for double
+triggers, lower them for missed stomps.
 
-### Debounce timing: three independent knobs
+**Boot safety.** `MatInput` starts in `WAIT_FOR_RELEASE`, so a mat held down at
+power-on never fires. It arms only after a clean release.
 
-The three timing knobs are intentionally **not** collapsed into one value,
-because each one rejects a different failure mode. The defaults are sane
-starting points. Tune them on the real mat with `SERIAL_LOG_EVENTS` on: increase
-them if you see double triggers, decrease them if stomps are missed.
+**Fail-closed.** A welded contact, a stuck mat or a shorted cable holds the line
+LOW. After `MAT_STUCK_MS` (10 s) of continuous press, far longer than any stomp,
+the mat is `FAULTED`: it fires nothing, and the sketch forces its outputs idle
+and logs `FAULT:`. Once the line reads released for `MAT_FAULT_RECOVER_MS` (500
+ms), the mat re-arms through `WAIT_FOR_RELEASE` and logs `RECOVERED:`.
 
-| Knob              | Meaning                                                                                                                                                                                                                                                                |
-| ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `MAT_DEBOUNCE_MS` | The input must stay continuously active for this long before we **believe** the press began. Rejects fast edge chatter from the contact/optocoupler. Sets when `pressed()` flips true.                                                                                 |
-| `MAT_MIN_ON_MS`   | The press must remain active at least this long (measured from the first edge) before it **counts** as one event. Rejects short spikes that survive debounce. This is also the event latency, so keep it small for snappy triggering. **Must be ≥ `MAT_DEBOUNCE_MS`.** |
-| `MAT_REARM_MS`    | After release, the input must read inactive continuously for this long before the **next** press can register. This is the cooldown that stops a single bouncy release from re-triggering, and it also gates boot-while-pressed.                                       |
+### Outputs
 
-### Boot safety
+A validated stomp pulses that mat's media (BrightSign) and light (Dig-Uno) lines
+LOW together for `OUTPUT_PULSE_MS` (200 ms); both devices trigger on LOW. Pulses
+are timed by polling, not `delay()`, so the mats are still read during one.
 
-`MatInput` starts in `WAIT_FOR_RELEASE`, so a mat already held down at power-on
-never produces a spurious event. The detector arms only after a confirmed clean
-release.
-
-### Fail-closed detection
-
-A mat "fails closed" when its contact welds shut, the mat is physically stuck
-down, or the long wire run shorts. The optocoupler output is then held LOW
-(active) indefinitely. No real stomp lasts anywhere near this long, so if a
-mat's input stays **continuously** active for `MAT_STUCK_MS`, the mat is flagged
-**faulted**:
-
-- the detector stops emitting stomp events for that mat;
-- `pressed()` and `eventFired()` go quiet and `faulted()` reads true;
-- the sketch forces all of that mat's outputs (media and light) back to idle and
-  logs the fault.
-
-The mat recovers on its own once its line reads inactive (HIGH) continuously for
-`MAT_FAULT_RECOVER_MS`. It then re-arms through the normal boot-safe
-`WAIT_FOR_RELEASE` path.
-
-`MAT_STUCK_MS` must be comfortably longer than the longest legitimate stomp.
-
-### Output triggers
-
-Each validated stomp fires the output banks simultaneously, one output per mat
-in each bank: media (BrightSign) and light strip (QuinLED). Every bank behaves
-identically. The line idles HIGH and is pulsed LOW for `OUTPUT_PULSE_MS`,
-because the downstream devices trigger on a LOW input.
-
-Within every bank, index `i` is driven by `MAT_INPUT_PINS[i]`, so mat 1 drives
-`{MEDIA[0], LIGHT[0]}`, and so on.
-
-**Wiring:** each ESP32 GPIO goes to the downstream device's GPIO input, plus a
-**common ground** to every device.
-
-**Audio (removed):** an audio bank was added at first to test a polyphonic audio
-module (SparkFun + Robertsonics WAV Trigger). It was later removed because the
-BrightSign can handle audio. GPIO25/26/27 are left reserved for it. To bring
-audio back, re-add `AUDIO_TRIGGER_PINS[] = {25, 26, 27}` plus its
-`static_assert`, and add a `BANK_AUDIO` entry to the sketch's `OUTPUT_BANK_PINS`
-table.
+GPIO25–27 are reserved for an audio bank that was removed once the BrightSign
+took over audio. To restore it, add `AUDIO_TRIGGER_PINS[] = {25, 26, 27}` and
+its `static_assert` to `Config.h`, then add `BANK_AUDIO` to `OutputBankId` and
+the pins to `OUTPUT_BANK_PINS` in the sketch.
 
 ### Retrigger lockout
 
-Each mat plays an animation video of a different length. On the **first**
-validated stomp, that mat's clip is triggered and **every** mat input is then
-ignored until the clip has finished. That way a video always plays
-start-to-finish, with no danger of it being cut off or re-triggered. The lockout
-is global (it covers all mats) and is measured from the moment of the trigger:
+The first validated stomp wins. Every mat is then ignored for that mat's clip
+plus headroom, 14, 18 or 23 s:
 
 ```
 lockout = VIDEO_LENGTH_MS[i] + RETRIGGER_HEADROOM_MS
 ```
 
-The headroom absorbs player start-up latency and transitions, and adds a short
-beat before the exhibit re-arms. Set `VIDEO_LENGTH_MS[]` to the real clip
-durations.
-
-A stomp during the lockout is discarded, not queued. The sketch still consumes
-each mat's event every pass, so nothing can fire the instant the lockout ends.
-
-**This is not the same mechanism as `MAT_REARM_MS`.** `MAT_REARM_MS` is a
-low-level debounce cooldown: the minimum continuous off-time before **one**
-mat's detector re-arms. `RETRIGGER_HEADROOM_MS` is the high-level pad added on
-top of the video length for the **global** lockout.
+The 1 s headroom covers the player's start-up and adds a beat before the exhibit
+re-arms. Stomps during the lockout are discarded, not queued: each mat's event
+is still read every pass, so nothing fires the instant the lockout ends. Faults
+are still handled during a lockout. (`MAT_REARM_MS` is unrelated: it is one
+mat's debounce cooldown.)
 
 ### Watchdog
 
-The hardware task watchdog (TWDT) watches the main loop task. `loop()` is fully
-non-blocking, so it feeds the watchdog every pass, in well under a millisecond.
-If anything ever wedges the main task past `WDT_TIMEOUT_MS` (a hung peripheral
-call, a stray infinite loop), the watchdog panics and resets the board. The
-exhibit recovers on its own instead of hanging until someone power-cycles it.
+`loop()` never blocks, so it feeds the task watchdog every pass. If it stalls
+for `WDT_TIMEOUT_MS` (5 s), the watchdog resets the board and the exhibit
+recovers on its own.
 
-### `MatInput` in brief
+### Serial log
 
-`MatInput` owns nothing but its debounce state machine. It answers one question,
-"did a clean, validated stomp just happen?", with no dependency on Serial, the
-outputs, or any other module. Create one per mat and give each its own GPIO:
-
-```cpp
-MatInput mat;
-void setup() { mat.begin(MAT_INPUT_PINS[0]); }
-void loop() {
-  mat.update();                 // call as often as possible; never blocks
-  if (mat.eventFired()) { ... } // fires exactly once per validated stomp
-}
-```
+Logging goes through `Debug.h` at 115200 baud and ships enabled
+(`DEBUG_LEVEL 1`), because the `FAULT:` and `RECOVERED:` lines are maintenance
+tools. `SERIAL_LOG_EVENTS` adds one line per stomp; `DEBUG_LEVEL 0` compiles all
+output out.
 
 ## LED strip driver (`led-strip-driver/`)
 
-One QuinLED Dig-Uno per mat drives a 152-pixel WS2815 strip. The Dig-Uno is
-ESP32-based, and its LED outputs are level-shifted to 5 V.
-
-### Behaviour
-
-- **Idle:** the whole strip holds a constant warm white / amber glow.
-- **On a stomp:** a fast red "snake" wipes down the strip: a leading pixel
-  advances and every pixel it passes stays red, overtaking the amber glow. When
-  the head reaches the final pixel the strip holds full red for
-  `FULL_RED_HOLD_MS` (ignoring any further stomps), then cross-fades smoothly
-  back to the amber idle glow.
+Each mat's Dig-Uno drives a 152-pixel WS2815 strip. It holds an amber idle glow.
+On a trigger, a red "snake" wipes down the strip, the strip holds full red, then
+it cross-fades back to amber. Triggers during the cycle are ignored.
 
 ### Trigger input
 
-GPIO32 is wired to this mat's `LIGHT_TRIGGER_PINS[i]` output on the show
-controller (GPIO16/17/18), so it idles HIGH and is pulsed LOW for
-`OUTPUT_PULSE_MS` (200 ms) on each validated stomp. The 200 ms pulse comfortably
-clears this sketch's 30 ms `MAT_MIN_ON_MS`.
-
-The input is debounced with the same active-low state machine as `MatInput`
-(debounce window + minimum on-time + re-arm cooldown, plus boot safety), so a
-glitch on the trigger line can't double-fire. Unlike `MatInput`, it has no fault
-detection, and it re-arms after 1000 ms instead of 80 ms.
-
-The internal pull-up is enabled so the line stays idle (HIGH) if the trigger
-wire comes loose.
+GPIO32 takes this mat's light trigger from the show controller (GPIO16, 17 or
+18). `MatTrigger` debounces it with `MatInput`'s state machine, minus `FAULTED`
+and with a 1000 ms re-arm; the 200 ms pulse easily clears its 30 ms minimum. The
+internal pull-up holds the line idle if the trigger wire comes loose.
 
 ### Animation cycle
 
-Each board's animation runs for exactly one cycle: the snake wipe, the full-red
-hold, and the closing fade back to idle. The hold is whatever time is left after
-the wipe and fade, so wipe + hold + fade always sums to `TOTAL_CYCLE_MS`. Raise
-`SNAKE_SPEED_PPS` and the hold grows; lower it and the hold shrinks. Stomps on
-`MAT_INPUT_PIN` are ignored for the whole cycle.
+The hold fills whatever the wipe and fade leave, so each cycle has a fixed
+length:
 
 ```
 TOTAL_CYCLE_MS = SNAKE_WIPE_MS + FULL_RED_HOLD_MS + FADE_TO_IDLE_MS
-SNAKE_WIPE_MS  = (NUM_LEDS - 1) / SNAKE_SPEED_PPS
+SNAKE_WIPE_MS  = (NUM_LEDS - 1) / SNAKE_SPEED_PPS  = 151 px / 100 px/s = 1510 ms
 ```
 
-| `BOARD_MAT`      | Clip | `TOTAL_CYCLE_MS` | Wipe    | Hold     | Fade    |
-| ---------------- | ---- | ---------------- | ------- | -------- | ------- |
-| `Mat::HATCHLING` | 13 s | 12000 ms         | 1510 ms | 9490 ms  | 1000 ms |
-| `Mat::JUVENILE`  | 17 s | 16000 ms         | 1510 ms | 13490 ms | 1000 ms |
-| `Mat::ADULT`     | 22 s | 21000 ms         | 1510 ms | 18490 ms | 1000 ms |
+| `BOARD_MAT`      | Clip | Cycle | Hold    |
+| ---------------- | ---- | ----- | ------- |
+| `Mat::HATCHLING` | 13 s | 12 s  | 9.49 s  |
+| `Mat::JUVENILE`  | 17 s | 16 s  | 13.49 s |
+| `Mat::ADULT`     | 22 s | 21 s  | 18.49 s |
 
-Each cycle is deliberately 1 s shorter than its mat's clip, so the strip is back
-to idle before the video ends. The show controller's lockout runs 1 s past the
-clip, so the strip has been idle for 2 s by the time the mats re-arm.
+Each cycle ends 1 s before its clip, and the show controller's lockout ends 1 s
+after it, so the strip has been idle for 2 s when the mats re-arm.
 
 ### Per-board builds
 
-Each QuinLED board accompanies one mat's video, so its cycle length is chosen at
-compile time by a single switch at the top of
-`firmware/led-strip-driver/src/Config.h`:
+One sketch serves all three boards: `BOARD_MAT` at the top of
+`led-strip-driver/src/Config.h` picks the cycle. The committed value is
+`Mat::ADULT`. To flash a board:
 
-```cpp
-// ===== SET PER INSTALLATION - see firmware/README.md "Per-board builds" =====
-constexpr Mat BOARD_MAT = Mat::ADULT;
-```
-
-The committed value is `Mat::ADULT`. To flash a board:
-
-1. Set `BOARD_MAT` to that board's mat: `Mat::HATCHLING`, `Mat::JUVENILE` or
-   `Mat::ADULT`.
+1. Set `BOARD_MAT` to `Mat::HATCHLING`, `Mat::JUVENILE` or `Mat::ADULT`.
 2. Build and upload:
    `arduino-cli compile --upload -p <port> firmware/led-strip-driver`.
-3. Tag the deployment, one tag per board, e.g.
+3. Tag it, one tag per board:
    `git tag -a deploy/<date>-led-hatchling -m "flashed to hatchling LED board"`.
-   The tagged commit holds the committed value; the tag name records which mat
-   was flashed.
+   The tag marks the commit; its name records the mat.
 4. Restore the committed value:
    `git checkout -- firmware/led-strip-driver/src/Config.h`.
 
-Every build checks all three cycle lengths, not only the selected one, so a
-length too short for the wipe and fade fails to compile whichever board you
-build. A misspelled mat fails to compile too.
+Every build checks all three cycle lengths, so a cycle too short for the wipe
+and fade fails to compile whichever board you build.
