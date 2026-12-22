@@ -62,19 +62,19 @@ the PDF):
 
 [![System wiring schematic](assets/system-schematic.svg)](assets/system-schematic.pdf)
 
-| Qty | Part                                                  | Used for                        |
-| --- | ----------------------------------------------------- | ------------------------------- |
-| 3   | Industrial safety mats (normally open)                | The footprints                  |
-| 1   | Optoisolation board (this repo)                       | Isolating the mat loops         |
-| 1   | Espressif ESP32-DevKitC                               | Show controller                 |
-| 3   | QuinLED Dig-Uno **v3** (later revisions remap pins)   | LED controllers, one per strip  |
-| 3   | WS2815 12 V LED strips, 152 pixels                    | Bone case lighting              |
-| 1   | BrightSign XD5                                        | Video and audio playback        |
-| 1   | HDBaseT sender and an Epson projector with HDBaseT in | Video                           |
-| 1   | Directional speaker with a built-in amplifier         | Audio                           |
-| 1   | Mean Well HDR-15-5                                    | 5 V for the ESP32               |
-| 3   | Mean Well LRS-75-12                                   | 12 V, one per Dig-Uno and strip |
-| 1   | 24 V, 1 A wall adapter                                | The mat loops                   |
+| Qty | Part                                                                                                                                                                          | Used for                        |
+| --- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------- |
+| 3   | [ASOSafety SENTIR safety mats](https://asosafety.com/us/safety-contact-mats/)                                                                                                 | The Allosaurus footprints       |
+| 1   | Optoisolation board (this repo)                                                                                                                                               | Isolating the mat loops         |
+| 1   | Espressif ESP32-DevKitC                                                                                                                                                       | Main show controller            |
+| 3   | QuinLED Dig-Uno **v3**                                                                                                                                                        | LED controllers, one per strip  |
+| 3   | WS2815 12 V LED strips, 152 pixels                                                                                                                                            | Bone case lighting              |
+| 1   | BrightSign XD5                                                                                                                                                                | Video and audio playback        |
+| 1   | [Kramer TP-580T HDBaseT transmitter](https://www.bhphotovideo.com/c/product/983976-REG/kramer_tp_580t_hdbaset_twisted_pair.html) and an Epson projector with HDBaseT receiver | Video                           |
+| 1   | Directional speaker with built-in amplifier                                                                                                                                   | Audio                           |
+| 1   | Mean Well HDR-15-5                                                                                                                                                            | 5 V for the ESP32               |
+| 3   | Mean Well LRS-75-12                                                                                                                                                           | 12 V, one per Dig-Uno and strip |
+| 1   | 24 V, 1 A generic wall adapter                                                                                                                                                | The mat loops                   |
 
 The optoisolation board (revision vJune 2026) is a 40 × 45 mm, two-layer board
 with three identical channels. Manufacturing files were sent to JLCPCB to
