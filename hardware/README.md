@@ -271,8 +271,8 @@ while pressed).
 
 ### Video and audio
 
-Neither path touches the ESP32. The BrightSign's HDMI output runs through an
-HDBaseT sender and a Cat cable to the Epson projector's built-in HDBaseT input,
+Neither path touches the ESP32. The BrightSign's HDMI output runs through a kramer TP-580T
+HDBaseT transmitter and a Cat cable to the Epson projector's built-in HDBaseT input,
 which covers the long run to the projector. Its 3.5 mm audio output feeds a
 directional speaker with a built-in amplifier.
 
